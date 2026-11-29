@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
-import { organization, user } from '$lib/server/db/schema';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { user } from '$lib/server/db/schema';
+import { and, isNull, sql } from 'drizzle-orm';
+import { createOrganizationForOwner } from '$lib/server/services/organization-creation';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -22,7 +22,7 @@ export const actions: Actions = {
 		}
 
 		const normalizedEmail = session.email.trim().toLowerCase();
-		const [currentUser] = await db
+		const [currentUser] = await locals.db
 			.select({ id: user.id })
 			.from(user)
 			.where(and(sql`lower(${user.email}) = ${normalizedEmail}`, isNull(user.deletedAt)));
@@ -56,30 +56,19 @@ export const actions: Actions = {
 		}
 
 		try {
-			await db.transaction(async (tx) => {
-				const [created] = await tx
-					.insert(organization)
-					.values({
-						name: name.trim(),
-						slug: slug.trim()
-					})
-					.returning({ id: organization.id });
-
-				if (!created) {
-					tx.rollback();
-					return;
-				}
-
-				const updatedUsers = await tx
-					.update(user)
-					.set({ organizationId: created.id, role: 'owner' })
-					.where(and(eq(user.id, currentUser.id), isNull(user.deletedAt)))
-					.returning({ id: user.id });
-
-				if (updatedUsers.length === 0) {
-					tx.rollback();
-				}
+			const organizationId = await createOrganizationForOwner(locals.db, {
+				name: name.trim(),
+				slug: slug.trim(),
+				userId: currentUser.id
 			});
+
+			if (!organizationId) {
+				return fail(500, {
+					name,
+					slug,
+					error: '組織の作成に失敗しました'
+				});
+			}
 		} catch {
 			return fail(500, {
 				name: name,

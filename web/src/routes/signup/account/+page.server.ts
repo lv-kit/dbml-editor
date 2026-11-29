@@ -1,5 +1,4 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
 import { organization, user } from '$lib/server/db/schema';
 import { eq, and, isNull } from 'drizzle-orm';
 import {
@@ -103,7 +102,7 @@ export const actions: Actions = {
 
 		try {
 			// Check if user already exists
-			const [existingUser] = await db
+			const [existingUser] = await locals.db
 				.select()
 				.from(user)
 				.where(and(eq(user.email, email), isNull(user.deletedAt)));
@@ -116,7 +115,7 @@ export const actions: Actions = {
 			// Determine role: only assign 'owner' if org exists and has no existing owner
 			let role = 'member';
 			if (orgId) {
-				const [org] = await db.select().from(organization).where(eq(organization.id, orgId));
+				const [org] = await locals.db.select().from(organization).where(eq(organization.id, orgId));
 				if (!org) {
 					return fail(400, {
 						name: name,
@@ -124,7 +123,7 @@ export const actions: Actions = {
 						error: '指定された組織が見つかりません'
 					});
 				}
-				const [existingOwner] = await db
+				const [existingOwner] = await locals.db
 					.select({ id: user.id })
 					.from(user)
 					.where(
@@ -137,7 +136,7 @@ export const actions: Actions = {
 			const authProvider = session.provider ?? 'unknown';
 			const authProviderId = session.uid ?? null;
 
-			await db.insert(user).values({
+			await locals.db.insert(user).values({
 				name: name.trim(),
 				email: email,
 				userType,

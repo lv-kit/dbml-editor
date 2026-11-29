@@ -1,5 +1,4 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
 import { organization } from '$lib/server/db/schema';
 import {
 	createPendingOrganizationCookie,
@@ -49,7 +48,7 @@ export const actions: Actions = {
 
 		let orgId: number;
 		try {
-			const [inserted] = await db
+			const [inserted] = await locals.db
 				.insert(organization)
 				.values({
 					name: name.trim(),

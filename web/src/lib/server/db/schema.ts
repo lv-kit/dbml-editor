@@ -1,21 +1,24 @@
-import { pgTable, serial, integer, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
-export const task = pgTable('task', {
-	id: serial('id').primaryKey(),
+export const task = sqliteTable('task', {
+	id: integer('id').primaryKey({ autoIncrement: true }),
 	title: text('title').notNull(),
 	priority: integer('priority').notNull().default(1)
 });
 
-export const organization = pgTable('organization', {
-	id: serial('id').primaryKey(),
+export const organization = sqliteTable('organization', {
+	id: integer('id').primaryKey({ autoIncrement: true }),
 	name: text('name').notNull(),
 	slug: text('slug').notNull().unique(),
-	createdAt: timestamp('created_at').notNull().defaultNow(),
-	deletedAt: timestamp('deleted_at')
+	createdAt: integer('created_at', { mode: 'timestamp_ms' })
+		.notNull()
+		.default(sql`(unixepoch() * 1000)`),
+	deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
 });
 
-export const user = pgTable('user', {
-	id: serial('id').primaryKey(),
+export const user = sqliteTable('user', {
+	id: integer('id').primaryKey({ autoIncrement: true }),
 	name: text('name').notNull(),
 	email: text('email').notNull().unique(),
 	userType: text('user_type').notNull(),
@@ -23,18 +26,24 @@ export const user = pgTable('user', {
 	organizationId: integer('organization_id').references(() => organization.id),
 	authProvider: text('auth_provider'),
 	authProviderId: text('auth_provider_id'),
-	createdAt: timestamp('created_at').notNull().defaultNow(),
-	deletedAt: timestamp('deleted_at')
+	createdAt: integer('created_at', { mode: 'timestamp_ms' })
+		.notNull()
+		.default(sql`(unixepoch() * 1000)`),
+	deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
 });
 
-export const project = pgTable('project', {
-	id: serial('id').primaryKey(),
+export const project = sqliteTable('project', {
+	id: integer('id').primaryKey({ autoIncrement: true }),
 	name: text('name').notNull(),
 	dbmlContent: text('dbml_content').notNull().default(''),
 	userId: integer('user_id')
 		.notNull()
 		.references(() => user.id),
-	createdAt: timestamp('created_at').notNull().defaultNow(),
-	updatedAt: timestamp('updated_at').notNull().defaultNow(),
-	deletedAt: timestamp('deleted_at')
+	createdAt: integer('created_at', { mode: 'timestamp_ms' })
+		.notNull()
+		.default(sql`(unixepoch() * 1000)`),
+	updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+		.notNull()
+		.default(sql`(unixepoch() * 1000)`),
+	deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
 });

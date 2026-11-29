@@ -1,5 +1,4 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
 import { organization, user } from '$lib/server/db/schema';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
@@ -15,7 +14,7 @@ async function getCurrentUser(event: { locals: App.Locals }) {
 		return undefined;
 	}
 	const normalizedEmail = session.email.trim().toLowerCase();
-	const [currentUser] = await db
+	const [currentUser] = await event.locals.db
 		.select({ id: user.id, role: user.role, organizationId: user.organizationId })
 		.from(user)
 		.where(and(sql`lower(${user.email}) = ${normalizedEmail}`, isNull(user.deletedAt)));
@@ -33,7 +32,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		throw redirect(303, '/signup');
 	}
 
-	const [org] = await db
+	const [org] = await locals.db
 		.select()
 		.from(organization)
 		.where(and(eq(organization.id, orgId), isNull(organization.deletedAt)));
@@ -47,7 +46,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		throw redirect(303, '/organizations');
 	}
 
-	const members = await db
+	const members = await locals.db
 		.select({ id: user.id, name: user.name, email: user.email, role: user.role })
 		.from(user)
 		.where(and(eq(user.organizationId, org.id), isNull(user.deletedAt)));
@@ -74,7 +73,7 @@ export const actions: Actions = {
 			return fail(400, { error: 'メールアドレスを入力してください' });
 		}
 
-		const repo = createOrganizationRepository(db);
+		const repo = createOrganizationRepository(locals.db);
 		const result = await addOrganizationAdmin(repo, {
 			organizationId: orgId,
 			requestingUserId: currentUser.id,
@@ -99,7 +98,7 @@ export const actions: Actions = {
 			return fail(401, { error: '認証が必要です' });
 		}
 
-		const repo = createOrganizationRepository(db);
+		const repo = createOrganizationRepository(locals.db);
 		const result = await deleteOrganization(repo, {
 			organizationId: orgId,
 			requestingUserId: currentUser.id

@@ -1,16 +1,4 @@
 services:
-  db:
-    image: postgres
-    restart: always
-    ports:
-      - '${POSTGRES_PORT:-5432}:5432'
-    environment:
-      POSTGRES_USER: root
-      POSTGRES_PASSWORD: mysecretpassword
-      POSTGRES_DB: local
-    volumes:
-      - pgdata:/var/lib/postgresql
-
   web:
     container_name: 'dblm-editor-web'
     build:
@@ -20,9 +8,3 @@ services:
     volumes:
       - .:/app
       - /app/node_modules
-    environment:
-      DATABASE_URL: postgres://root:mysecretpassword@db:5432/local
-    depends_on:
-      - db
-volumes:
-  pgdata:

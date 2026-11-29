@@ -1,6 +1,6 @@
 # データベーススキーマ
 
-正本は `web/src/lib/server/db/schema.ts`（Drizzle）。PostgreSQL。マイグレーションは `web/drizzle/`。
+正本は `web/src/lib/server/db/schema.ts`（Drizzle）。Cloudflare D1（SQLite）を使用し、日時は Unix epoch ミリ秒の整数として保存する。アプリからはリクエストごとの D1 binding を使う。マイグレーションは `web/migrations/`。
 
 `dbml-studio/` は DB を持たない。
 
@@ -10,11 +10,11 @@
 
 | カラム | 型 | 制約 |
 |---|---|---|
-| `id` | `serial` | PK |
+| `id` | `integer AUTOINCREMENT` | PK |
 | `name` | `text` | NOT NULL |
 | `slug` | `text` | NOT NULL, UNIQUE |
-| `created_at` | `timestamp` | NOT NULL, DEFAULT `now()` |
-| `deleted_at` | `timestamp` | NULL 可（論理削除） |
+| `created_at` | `integer` | NOT NULL, DEFAULT `unixepoch() * 1000` |
+| `deleted_at` | `integer` | NULL 可（論理削除、epoch ミリ秒） |
 
 `slug` は `/^[a-z0-9-]+$/`（半角英数字とハイフン）のみを受け付ける（アプリ層の検証）。
 
@@ -22,7 +22,7 @@
 
 | カラム | 型 | 制約 |
 |---|---|---|
-| `id` | `serial` | PK |
+| `id` | `integer AUTOINCREMENT` | PK |
 | `name` | `text` | NOT NULL |
 | `email` | `text` | NOT NULL, UNIQUE |
 | `user_type` | `text` | NOT NULL |
@@ -30,8 +30,8 @@
 | `organization_id` | `integer` | FK → `organization.id`、NULL 可 |
 | `auth_provider` | `text` | NULL 可 |
 | `auth_provider_id` | `text` | NULL 可 |
-| `created_at` | `timestamp` | NOT NULL, DEFAULT `now()` |
-| `deleted_at` | `timestamp` | NULL 可（論理削除） |
+| `created_at` | `integer` | NOT NULL, DEFAULT `unixepoch() * 1000` |
+| `deleted_at` | `integer` | NULL 可（論理削除、epoch ミリ秒） |
 
 制約と運用ルール:
 
@@ -46,13 +46,13 @@
 
 | カラム | 型 | 制約 |
 |---|---|---|
-| `id` | `serial` | PK |
+| `id` | `integer AUTOINCREMENT` | PK |
 | `name` | `text` | NOT NULL |
 | `dbml_content` | `text` | NOT NULL, DEFAULT `''` |
 | `user_id` | `integer` | NOT NULL, FK → `user.id` |
-| `created_at` | `timestamp` | NOT NULL, DEFAULT `now()` |
-| `updated_at` | `timestamp` | NOT NULL, DEFAULT `now()` |
-| `deleted_at` | `timestamp` | NULL 可（論理削除） |
+| `created_at` | `integer` | NOT NULL, DEFAULT `unixepoch() * 1000` |
+| `updated_at` | `integer` | NOT NULL, DEFAULT `unixepoch() * 1000` |
+| `deleted_at` | `integer` | NULL 可（論理削除、epoch ミリ秒） |
 
 - `dbml_content` は DBML テキストそのもの。**DB 層・サーバ層では DBML の妥当性を検証しない**（不正な DBML も保存できる）
 - `updated_at` は保存アクションで明示的に更新する（DB トリガはない）
@@ -62,7 +62,7 @@
 
 | カラム | 型 | 制約 |
 |---|---|---|
-| `id` | `serial` | PK |
+| `id` | `integer AUTOINCREMENT` | PK |
 | `title` | `text` | NOT NULL |
 | `priority` | `integer` | NOT NULL, DEFAULT `1` |
 
@@ -86,9 +86,10 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 
 ## マイグレーション
 
-- 設定: `web/drizzle.config.ts`（`dialect: postgresql`、`verbose`、`strict`、接続は `DATABASE_URL`）
-- 既存: `web/drizzle/0000_pretty_marten_broadcloak.sql`（上記4テーブルと2つの外部キーを作成）
+- 設定: `web/drizzle.config.ts`（`dialect: sqlite`、生成先 `web/migrations/`）
+- 初期スキーマ: `web/migrations/0000_cute_xavin.sql`（上記4テーブルと2つの外部キーを作成）
 - 生成: `pnpm run db:generate`（`drizzle-kit generate`）
+- ローカル適用: `pnpm run db:migrate`（`wrangler d1 migrations apply DB --local`）
 - スキーマを変更したら **同一コミットで** このドキュメントとマイグレーションを更新する（`.claude/rules/common/doc-sync.md`）
 
-> `pnpm run db:push` / `db:migrate` は本番系への破壊的操作として permissions.deny で防御されている。開発時のみ利用する。
+ローカル D1 のデータは `web/.wrangler/` に保存される。ローカル DB binding は `web/wrangler.jsonc`、デプロイ用 binding のひな形は `web/wrangler.production.jsonc.example` を参照する。デプロイ用設定には、Cloudflare で作成した D1 の実 ID を設定する。

@@ -2,11 +2,10 @@
 
 ## 環境変数（web/）
 
-正本は `web/.env.example`。サーバコードは `$env/dynamic/private` から読む（`src/auth.ts` のみ Cloudflare Workers の `platform.env` を優先し、無ければ `$env/dynamic/private` にフォールバック）。
+正本は `web/.env.example`。認証設定は `$env/dynamic/private` から読み、ローカル Cloudflare D1 は `web/wrangler.jsonc` の `DB` binding から各リクエストで取得する。デプロイ設定は `web/wrangler.production.jsonc.example` を元に作り、実際の D1 ID を設定して使用する。
 
 | 変数 | 必須 | 用途 | 未設定時の挙動 |
 |---|---|---|---|
-| `DATABASE_URL` | ○ | PostgreSQL 接続文字列（Drizzle / `postgres-js`） | 起動時に例外（`DATABASE_URL is not set`） |
 | `AUTH_SECRET` | ○ | セッション JWT の HS256 署名鍵 | セッション発行・検証時に例外（`AUTH_SECRET is not set`） |
 | `FIREBASE_API_KEY` | ○ | Firebase クライアント設定。**プロバイダ有効判定の前提条件** | 全ログイン方法が無効になり、ログイン画面は「ログイン方法が設定されていません」を表示 |
 | `FIREBASE_AUTH_DOMAIN` | ○ | Firebase クライアント設定 | 空文字として渡り Firebase 初期化が失敗する |
@@ -28,16 +27,13 @@
 
 ```bash
 pnpm install
+pnpm run db:migrate
 pnpm run dev
 ```
 
-DB のみ Docker で起動する場合:
+`pnpm run db:migrate` は Wrangler のローカル D1 に `web/migrations/` の migration を適用する。ローカルデータは `.wrangler/` に保存される。`web/compose.yaml` はアプリコンテナのみを定義し、D1 は Wrangler がローカルでエミュレートする。
 
-```bash
-pnpm run db:start
-```
-
-`web/compose.yaml` は `db`（PostgreSQL、`root` / `mysecretpassword` / `local`、ポートは `POSTGRES_PORT` 既定 5432）と `web`（`Dockerfile` から build、5173 を公開、`DATABASE_URL` はコンテナ内 `db` を指す）を定義する。
+デプロイ用 D1 は別途 Cloudflare で作成し、返された ID を `web/wrangler.production.jsonc` に設定する。このファイルは Git 管理外である。デプロイ時は `wrangler deploy --config wrangler.production.jsonc` を使う。設定例では Worker preview URL を無効にし、本番 D1 をプレビュー実行から共有しない。プレビューを使う場合は専用 D1 を割り当てる。`web/wrangler.jsonc` のゼロ ID はローカル専用で、デプロイには使わない。
 
 `web/` を変更したときはコンテナ内検証を行う（`AGENTS.md`）:
 
