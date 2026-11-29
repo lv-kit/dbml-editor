@@ -182,9 +182,50 @@
 	let noteTooltip = $state<NoteTooltip | null>(null);
 
 	$effect(() => {
-		if (containerEl) {
-			viewBox = { x: 0, y: 0, w: containerEl.clientWidth, h: containerEl.clientHeight };
-		}
+		const element = containerEl;
+		if (!element) return;
+
+		let currentWidth = 0;
+		let currentHeight = 0;
+		const updateViewBox = () => {
+			const { clientWidth, clientHeight } = element;
+			if (clientWidth === 0 || clientHeight === 0) return;
+			if (currentWidth === 0 || currentHeight === 0) {
+				currentWidth = clientWidth;
+				currentHeight = clientHeight;
+				viewBox = { x: 0, y: 0, w: clientWidth, h: clientHeight };
+				return;
+			}
+			if (currentWidth === clientWidth && currentHeight === clientHeight) return;
+			const scale = viewBox.w / currentWidth;
+			const centerX = viewBox.x + viewBox.w / 2;
+			const centerY = viewBox.y + viewBox.h / 2;
+			const width = clientWidth * scale;
+			const height = clientHeight * scale;
+			currentWidth = clientWidth;
+			currentHeight = clientHeight;
+			viewBox = {
+				x: centerX - width / 2,
+				y: centerY - height / 2,
+				w: width,
+				h: height
+			};
+		};
+
+		updateViewBox();
+		let frameId: number | undefined;
+		const resizeObserver = new ResizeObserver(() => {
+			if (frameId !== undefined) return;
+			frameId = requestAnimationFrame(() => {
+				frameId = undefined;
+				updateViewBox();
+			});
+		});
+		resizeObserver.observe(element);
+		return () => {
+			resizeObserver.disconnect();
+			if (frameId !== undefined) cancelAnimationFrame(frameId);
+		};
 	});
 
 	// Use window-level mouseup to reliably catch mouseup even if mouse leaves SVG elements
@@ -612,7 +653,26 @@
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
-		if (selection && (e.key === 'Delete' || e.key === 'Backspace')) {
+		if (containerEl?.contains(document.activeElement) && parsed.tables.length > 0) {
+			const navigationKeys = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'];
+			if (navigationKeys.includes(e.key)) {
+				e.preventDefault();
+				const selectedTableName = selection?.type === 'table' ? selection.tableName : null;
+				const currentIndex = selectedTableName
+					? parsed.tables.findIndex((table) => table.name === selectedTableName)
+					: -1;
+				const direction = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+				const nextIndex =
+					e.key === 'Home'
+						? 0
+						: e.key === 'End'
+						? parsed.tables.length - 1
+						: (currentIndex + direction + parsed.tables.length) % parsed.tables.length;
+				selection = { type: 'table', tableName: parsed.tables[nextIndex].name };
+			}
+		}
+		const diagramHasFocus = containerEl?.contains(document.activeElement) === true;
+		if (diagramHasFocus && selection && (e.key === 'Delete' || e.key === 'Backspace')) {
 			e.preventDefault();
 			e.stopImmediatePropagation();
 			if (selection.type === 'ref') {
@@ -623,7 +683,7 @@
 				removeField(selection.tableName, selection.fieldName);
 			}
 		}
-		if (e.key === 'Escape') {
+		if (diagramHasFocus && e.key === 'Escape') {
 			selection = null;
 		}
 	}
@@ -659,10 +719,13 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
 	bind:this={containerEl}
-	class="relative h-full w-full overflow-hidden outline-none"
+	class="relative h-full w-full overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 	style="background-color: {colors.canvasBg}"
 	role="application"
 	tabindex="0"
+	aria-label={text.diagram}
+	aria-describedby="diagram-keyboard-help"
+	aria-keyshortcuts="ArrowDown ArrowRight ArrowUp ArrowLeft Home End Delete Backspace Escape"
 	onwheel={handleWheel}
 	onmousedown={handleMouseDown}
 	onmousemove={handleMouseMove}
@@ -674,9 +737,15 @@
 		mouseDownPos = null;
 	}}
 >
+	<p id="diagram-keyboard-help" class="sr-only">{text.diagramKeyboardHelp}</p>
+	<p class="sr-only" aria-live="polite">
+		{selection?.type === 'table' ? `${text.selected}: ${selection.tableName}` : ''}
+	</p>
 	{#if parsed.error && parsed.tables.length > 0}
 		<div
 			data-testid="diagram-parse-warning"
+			role="alert"
+			aria-live="assertive"
 			class="absolute top-3 right-3 z-10 max-w-72 rounded-md border border-amber-600/40 bg-amber-100 px-3 py-2 text-xs text-amber-950 shadow-sm dark:border-amber-300/50 dark:bg-amber-300/15 dark:text-amber-100"
 		>
 			<div class="font-semibold">{text.parseError}</div>
@@ -684,7 +753,12 @@
 		</div>
 	{/if}
 	{#if parsed.error && parsed.tables.length === 0}
-		<div class="flex h-full items-center justify-center" style="color: {colors.emptyText}">
+		<div
+			class="flex h-full items-center justify-center"
+			style="color: {colors.emptyText}"
+			role="alert"
+			aria-live="assertive"
+		>
 			<div class="text-center">
 				<p class="mb-2 text-lg">{text.diagram}</p>
 				<p class="text-sm">{parsed.error}</p>
