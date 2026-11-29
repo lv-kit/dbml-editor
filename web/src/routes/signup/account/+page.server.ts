@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { organization, user } from '$lib/server/db/schema';
-import { eq, and, isNull } from 'drizzle-orm';
+import { eq, and, isNull, sql } from 'drizzle-orm';
 import {
 	PENDING_ORGANIZATION_COOKIE_NAME,
 	verifyPendingOrganizationCookie
@@ -11,9 +11,12 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const session = locals.session;
 
 	// If not authenticated, redirect to login
-	if (!session?.email) {
+	if (!session?.uid || !session.email) {
 		const returnTo = encodeURIComponent(url.pathname + url.search);
 		throw redirect(303, `/login?returnTo=${returnTo}`);
+	}
+	if (!session.emailVerified) {
+		throw redirect(303, '/signup?error=email-verification');
 	}
 
 	const userType = url.searchParams.get('userType') ?? 'personal';
@@ -28,15 +31,22 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, locals, cookies }) => {
+	default: async ({ request, locals, cookies, platform }) => {
 		const session = locals.session;
 
 		// Verify user is authenticated
-		if (!session?.email) {
+		if (!session?.uid || !session.email) {
 			return fail(401, {
 				name: '',
 				email: '',
 				error: '認証が必要です。再度ログインしてください。'
+			});
+		}
+		if (!session.emailVerified) {
+			return fail(403, {
+				name: '',
+				email: session.email,
+				error: '業務アカウントを作成するには、登録メール宛てのログインリンクで確認してください。'
 			});
 		}
 
@@ -89,7 +99,12 @@ export const actions: Actions = {
 		if (orgId !== null) {
 			const pendingOrganizationCookie = cookies.get(PENDING_ORGANIZATION_COOKIE_NAME);
 			const isAuthorized = pendingOrganizationCookie
-				? await verifyPendingOrganizationCookie(pendingOrganizationCookie, session.uid, orgId)
+				? await verifyPendingOrganizationCookie(
+						pendingOrganizationCookie,
+						session.uid,
+						orgId,
+						platform?.env as Record<string, unknown> | undefined
+					)
 				: false;
 			if (!isAuthorized) {
 				return fail(403, {
@@ -101,15 +116,27 @@ export const actions: Actions = {
 		}
 
 		try {
-			// Check if user already exists
+			// Only a linked Better Auth ID identifies an existing business user.
 			const [existingUser] = await locals.db
 				.select()
 				.from(user)
-				.where(and(eq(user.email, email), isNull(user.deletedAt)));
+				.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
 
 			if (existingUser) {
 				// User already registered, redirect to projects
 				throw redirect(303, '/projects');
+			}
+
+			const [registeredEmail] = await locals.db
+				.select({ id: user.id })
+				.from(user)
+				.where(and(sql`lower(trim(${user.email})) = ${email}`, isNull(user.deletedAt)));
+			if (registeredEmail) {
+				return fail(403, {
+					name,
+					email,
+					error: '登録済みのメールアドレスです。登録メール宛てのログインリンクで認証してください。'
+				});
 			}
 
 			// Determine role: only assign 'owner' if org exists and has no existing owner
@@ -132,18 +159,13 @@ export const actions: Actions = {
 				role = existingOwner ? 'member' : 'owner';
 			}
 
-			// Auth provider from session
-			const authProvider = session.provider ?? 'unknown';
-			const authProviderId = session.uid ?? null;
-
 			await locals.db.insert(user).values({
 				name: name.trim(),
 				email: email,
 				userType,
 				role,
 				organizationId: orgId,
-				authProvider,
-				authProviderId
+				authUserId: session.uid
 			});
 			cookies.delete(PENDING_ORGANIZATION_COOKIE_NAME, { path: '/' });
 		} catch (error) {

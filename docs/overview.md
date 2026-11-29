@@ -6,7 +6,7 @@ DBML（Database Markup Language）をテキストと ER 図の双方向で編集
 
 | アプリ | ディレクトリ | 形態 | 保存先 | 認証 |
 |---|---|---|---|---|
-| DBML Editor | `web/` | SvelteKit Web（Cloudflare Workers） | Cloudflare D1（プロジェクト単位）＋ ローカルファイル | Firebase 認証必須 |
+| DBML Editor | `web/` | SvelteKit Web（Cloudflare Workers） | Cloudflare D1（プロジェクト単位）＋ ローカルファイル | Better Auth |
 | DBML Studio | `dbml-studio/` | SvelteKit + Tauri 2 デスクトップ | ローカルファイルのみ | なし（ローカル完結） |
 
 両アプリは **エディタ・ダイアグラムの中核ロジックを同一仕様** で持つ（実装はコピーで並存。詳細は [known-gaps.md](known-gaps.md)）。
@@ -25,7 +25,7 @@ DBML（Database Markup Language）をテキストと ER 図の双方向で編集
 
 ### Web アプリ固有
 
-- Firebase 認証（Google / Microsoft / メールリンク）と自前セッション Cookie（[authentication.md](authentication.md)）
+- Better Auth（Google / Microsoft / メール magic link）と D1 セッション（[authentication.md](authentication.md)）
 - 個人利用 / 法人利用のサインアップ導線
 - 組織とメンバー管理、ロールベースの権限制御（[organizations-and-members.md](organizations-and-members.md)）
 - プロジェクト（DBML 文書）の作成・一覧・編集・DB 保存（[projects.md](projects.md)）

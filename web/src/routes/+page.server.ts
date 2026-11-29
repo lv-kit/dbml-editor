@@ -7,7 +7,7 @@ export const load: PageServerLoad = async (event) => {
 	const session = event.locals.session;
 
 	// If not authenticated, redirect to login
-	if (!session?.email) {
+	if (!session?.uid) {
 		throw redirect(303, '/login');
 	}
 
@@ -15,7 +15,7 @@ export const load: PageServerLoad = async (event) => {
 	const [currentUser] = await event.locals.db
 		.select()
 		.from(user)
-		.where(and(eq(user.email, session.email), isNull(user.deletedAt)));
+		.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
 
 	if (!currentUser) {
 		// User authenticated but not registered, go to signup

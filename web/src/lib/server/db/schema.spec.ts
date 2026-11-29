@@ -32,10 +32,12 @@ describe('D1 schema', () => {
 		expect(userConfig.columns.find((column) => column.name === 'organization_id')?.notNull).toBe(
 			false
 		);
-		expect(userConfig.foreignKeys).toHaveLength(1);
-		expect(userConfig.foreignKeys[0].reference().columns.map((column) => column.name)).toEqual([
-			'organization_id'
-		]);
+		expect(userConfig.foreignKeys).toHaveLength(2);
+		expect(
+			userConfig.foreignKeys
+				.map((foreignKey) => foreignKey.reference().columns.map((column) => column.name)[0])
+				.sort()
+		).toEqual(['auth_user_id', 'organization_id']);
 		expect(projectConfig.foreignKeys).toHaveLength(1);
 		expect(projectConfig.foreignKeys[0].reference().columns.map((column) => column.name)).toEqual([
 			'user_id'

@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { organization, user } from '$lib/server/db/schema';
+import { authUser, organization, user } from '$lib/server/db/schema';
 import { eq, and, isNull, sql } from 'drizzle-orm';
 import {
 	canManageMembers,
@@ -12,21 +12,21 @@ import {
 } from '$lib/members';
 import type { Actions, PageServerLoad } from './$types';
 import { isDuplicateUserEmailError } from '$lib/server/services/duplicate-user-email-error';
+import { updateOrganizationMemberRole } from '$lib/server/services/organization';
 
 async function resolveCurrentUser(locals: App.Locals, orgId: number) {
 	const session = locals.session;
-	if (!session?.email) return null;
-
-	const normalizedEmail = session.email.trim().toLowerCase();
+	if (!session?.uid) return null;
 	const [currentUser] = await locals.db
-		.select()
+		.select({
+			id: user.id,
+			name: user.name,
+			email: user.email,
+			role: user.role
+		})
 		.from(user)
 		.where(
-			and(
-				sql`lower(${user.email}) = ${normalizedEmail}`,
-				eq(user.organizationId, orgId),
-				isNull(user.deletedAt)
-			)
+			and(eq(user.authUserId, session.uid), eq(user.organizationId, orgId), isNull(user.deletedAt))
 		);
 
 	return currentUser ?? null;
@@ -34,7 +34,7 @@ async function resolveCurrentUser(locals: App.Locals, orgId: number) {
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const session = locals.session;
-	if (!session?.email) {
+	if (!session?.uid) {
 		const returnTo = encodeURIComponent(url.pathname + url.search);
 		throw redirect(303, `/login?returnTo=${returnTo}`);
 	}
@@ -55,7 +55,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	}
 
 	const members = await locals.db
-		.select()
+		.select({ id: user.id, name: user.name, email: user.email, role: user.role })
 		.from(user)
 		.where(and(eq(user.organizationId, org.id), isNull(user.deletedAt)));
 
@@ -65,7 +65,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 export const actions: Actions = {
 	add: async ({ request, params, locals }) => {
 		const session = locals.session;
-		if (!session?.email) {
+		if (!session?.uid) {
 			return fail(401, { error: '認証が必要です' });
 		}
 
@@ -102,6 +102,12 @@ export const actions: Actions = {
 		}
 
 		const memberRole = typeof role === 'string' && validateMemberRole(role) ? role : 'member';
+		if (memberRole !== 'member') {
+			return fail(403, {
+				error:
+					'メールアドレスの確認後に、管理者またはオーナー権限を付与できます。まずメンバーとして追加してください。'
+			});
+		}
 
 		if (!canAssignRole(currentUser.role as MemberRole, memberRole as MemberRole)) {
 			return fail(403, { error: 'この権限を付与する権限がありません' });
@@ -113,7 +119,9 @@ export const actions: Actions = {
 			const [existingUser] = await locals.db
 				.select({ id: user.id })
 				.from(user)
-				.where(and(sql`lower(${user.email}) = ${normalizedInsertEmail}`, isNull(user.deletedAt)));
+				.where(
+					and(sql`lower(trim(${user.email})) = ${normalizedInsertEmail}`, isNull(user.deletedAt))
+				);
 
 			if (existingUser) {
 				return fail(409, { error: 'このメールアドレスは既に登録されています' });
@@ -138,7 +146,7 @@ export const actions: Actions = {
 
 	updateRole: async ({ request, params, locals }) => {
 		const session = locals.session;
-		if (!session?.email) {
+		if (!session?.uid) {
 			return fail(401, { error: '認証が必要です' });
 		}
 
@@ -175,8 +183,14 @@ export const actions: Actions = {
 		}
 
 		const [targetUser] = await locals.db
-			.select()
+			.select({
+				id: user.id,
+				role: user.role,
+				authUserId: user.authUserId,
+				authUserEmailVerified: authUser.emailVerified
+			})
 			.from(user)
+			.leftJoin(authUser, eq(user.authUserId, authUser.id))
 			.where(
 				and(eq(user.id, targetUserIdNum), eq(user.organizationId, org.id), isNull(user.deletedAt))
 			);
@@ -184,6 +198,10 @@ export const actions: Actions = {
 		if (!targetUser) {
 			return fail(404, { error: 'ユーザーが見つかりません' });
 		}
+		if (newRole !== 'member' && (!targetUser.authUserId || !targetUser.authUserEmailVerified)) {
+			return fail(403, { error: '登録メールアドレスの確認後に権限を付与できます。' });
+		}
+		const expectedAuthUserId = targetUser.authUserId;
 
 		if (
 			!validateMemberRole(currentUser.role) ||
@@ -199,15 +217,19 @@ export const actions: Actions = {
 		}
 
 		try {
-			const updatedUsers = await locals.db
-				.update(user)
-				.set({ role: newRole })
-				.where(
-					and(eq(user.id, targetUserIdNum), eq(user.organizationId, org.id), isNull(user.deletedAt))
-				)
-				.returning({ id: user.id });
+			const updated = await updateOrganizationMemberRole(locals.db, {
+				organizationId: org.id,
+				userId: targetUserIdNum,
+				role: newRole,
+				expectedAuthUserId
+			});
 
-			if (updatedUsers.length === 0) {
+			if (!updated) {
+				if (newRole !== 'member') {
+					return fail(403, {
+						error: '登録メールアドレスの確認後に権限を付与できます。'
+					});
+				}
 				return fail(404, { error: 'ユーザーが見つかりません' });
 			}
 		} catch {
@@ -219,7 +241,7 @@ export const actions: Actions = {
 
 	remove: async ({ request, params, locals }) => {
 		const session = locals.session;
-		if (!session?.email) {
+		if (!session?.uid) {
 			return fail(401, { error: '認証が必要です' });
 		}
 

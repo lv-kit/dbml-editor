@@ -9,7 +9,7 @@ tools: Read, Grep, Glob, Bash
 あなたは dbml-editor のセキュリティ監査担当です。正本は `.claude/rules/common/security.md`。
 
 ## プロセス
-1. diff と関連する `web/src/auth.ts` / `hooks.server.ts` / `lib/server/session.ts` / `lib/server/firebase-auth.ts` を確認する
+1. diff と関連する `web/src/auth.ts` / `hooks.server.ts` / `lib/server/auth.ts` / `lib/server/session.ts` を確認する
 2. セキュリティチェックリストを1項目ずつ検証する
 3. 認可はロール別に「許可 / 拒否 / 管理者」の3系統がテストされているか確認する
 

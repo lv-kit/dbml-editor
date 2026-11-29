@@ -117,11 +117,63 @@ describe('addOrganizationAdmin', () => {
 		expect(result.error).toBe('指定されたメールアドレスのユーザーが見つかりません');
 	});
 
+	it('should reject granting admin to an unlinked user', async () => {
+		const repo = createMockRepo({
+			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
+			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
+			findUserByEmail: vi.fn().mockResolvedValue({
+				id: 2,
+				organizationId: null,
+				authUserId: null,
+				authUserEmailVerified: false
+			})
+		});
+
+		const result = await addOrganizationAdmin(repo, {
+			organizationId: 1,
+			requestingUserId: 1,
+			targetUserEmail: 'pending@example.com'
+		});
+
+		expect(result).toMatchObject({
+			success: false,
+			error: 'メール確認が完了していないユーザーには管理者権限を付与できません'
+		});
+		expect(repo.updateUserRole).not.toHaveBeenCalled();
+	});
+
+	it('should reject granting admin when the linked auth user email is unverified', async () => {
+		const repo = createMockRepo({
+			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
+			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
+			findUserByEmail: vi.fn().mockResolvedValue({
+				id: 2,
+				organizationId: null,
+				authUserId: 'unverified-target',
+				authUserEmailVerified: false
+			})
+		});
+
+		const result = await addOrganizationAdmin(repo, {
+			organizationId: 1,
+			requestingUserId: 1,
+			targetUserEmail: 'unverified@example.com'
+		});
+
+		expect(result.success).toBe(false);
+		expect(repo.updateUserRole).not.toHaveBeenCalled();
+	});
+
 	it('should succeed when owner adds an admin', async () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({ id: 2, organizationId: null })
+			findUserByEmail: vi.fn().mockResolvedValue({
+				id: 2,
+				organizationId: null,
+				authUserId: 'verified-target',
+				authUserEmailVerified: true
+			})
 		});
 
 		const result = await addOrganizationAdmin(repo, {
@@ -131,14 +183,19 @@ describe('addOrganizationAdmin', () => {
 		});
 
 		expect(result.success).toBe(true);
-		expect(repo.updateUserRole).toHaveBeenCalledWith(2, 'admin', 1);
+		expect(repo.updateUserRole).toHaveBeenCalledWith(2, 'admin', 1, 'verified-target');
 	});
 
 	it('should succeed when admin adds another admin', async () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'admin' }),
-			findUserByEmail: vi.fn().mockResolvedValue({ id: 3, organizationId: null })
+			findUserByEmail: vi.fn().mockResolvedValue({
+				id: 3,
+				organizationId: null,
+				authUserId: 'verified-target',
+				authUserEmailVerified: true
+			})
 		});
 
 		const result = await addOrganizationAdmin(repo, {
@@ -148,14 +205,19 @@ describe('addOrganizationAdmin', () => {
 		});
 
 		expect(result.success).toBe(true);
-		expect(repo.updateUserRole).toHaveBeenCalledWith(3, 'admin', 1);
+		expect(repo.updateUserRole).toHaveBeenCalledWith(3, 'admin', 1, 'verified-target');
 	});
 
 	it('should fail when target user belongs to another organization', async () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({ id: 2, organizationId: 99 })
+			findUserByEmail: vi.fn().mockResolvedValue({
+				id: 2,
+				organizationId: 99,
+				authUserId: null,
+				authUserEmailVerified: null
+			})
 		});
 
 		const result = await addOrganizationAdmin(repo, {
@@ -172,7 +234,12 @@ describe('addOrganizationAdmin', () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({ id: 2, organizationId: null }),
+			findUserByEmail: vi.fn().mockResolvedValue({
+				id: 2,
+				organizationId: null,
+				authUserId: 'verified-target',
+				authUserEmailVerified: true
+			}),
 			updateUserRole: vi.fn().mockResolvedValue([])
 		});
 
@@ -190,7 +257,12 @@ describe('addOrganizationAdmin', () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({ id: 1, organizationId: 1 })
+			findUserByEmail: vi.fn().mockResolvedValue({
+				id: 1,
+				organizationId: 1,
+				authUserId: 'verified-target',
+				authUserEmailVerified: true
+			})
 		});
 
 		const result = await addOrganizationAdmin(repo, {
@@ -208,7 +280,12 @@ describe('addOrganizationAdmin', () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({ id: 2, organizationId: 1 })
+			findUserByEmail: vi.fn().mockResolvedValue({
+				id: 2,
+				organizationId: 1,
+				authUserId: 'verified-target',
+				authUserEmailVerified: true
+			})
 		});
 
 		const result = await addOrganizationAdmin(repo, {
@@ -218,7 +295,7 @@ describe('addOrganizationAdmin', () => {
 		});
 
 		expect(result.success).toBe(true);
-		expect(repo.updateUserRole).toHaveBeenCalledWith(2, 'admin', 1);
+		expect(repo.updateUserRole).toHaveBeenCalledWith(2, 'admin', 1, 'verified-target');
 	});
 });
 

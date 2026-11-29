@@ -9,17 +9,25 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const session = locals.session;
-	if (!session?.email) {
+	if (!session?.uid || !session.email) {
 		const returnTo = encodeURIComponent(url.pathname + url.search);
 		throw redirect(303, `/login?returnTo=${returnTo}`);
 	}
+	if (!session.emailVerified) throw redirect(303, '/signup?error=email-verification');
 };
 
 export const actions: Actions = {
-	default: async ({ request, locals, cookies }) => {
+	default: async ({ request, locals, cookies, platform }) => {
 		const session = locals.session;
-		if (!session?.email) {
+		if (!session?.uid || !session.email) {
 			return fail(401, { name: '', slug: '', error: '認証が必要です' });
+		}
+		if (!session.emailVerified) {
+			return fail(403, {
+				name: '',
+				slug: '',
+				error: '組織を作成するには、登録メール宛てのログインリンクで確認してください。'
+			});
 		}
 
 		const data = await request.formData();
@@ -56,10 +64,13 @@ export const actions: Actions = {
 				})
 				.returning({ id: organization.id });
 			orgId = inserted.id;
-			const pendingOrganizationCookie = await createPendingOrganizationCookie({
-				uid: session.uid,
-				organizationId: orgId
-			});
+			const pendingOrganizationCookie = await createPendingOrganizationCookie(
+				{
+					uid: session.uid,
+					organizationId: orgId
+				},
+				platform?.env as Record<string, unknown> | undefined
+			);
 			cookies.set(PENDING_ORGANIZATION_COOKIE_NAME, pendingOrganizationCookie, {
 				path: '/',
 				httpOnly: true,

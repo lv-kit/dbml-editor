@@ -37,6 +37,6 @@ paths:
 
 ## 認証・認可（このプロジェクト固有）
 
-- 認証は Firebase（`web/src/auth.ts`, `lib/server/firebase-auth.ts`）。プロバイダ可用性は env 依存
-- セッションは `lib/server/session.ts`。クッキー/セッションの検証を経ない保護リソースアクセスを作らない
+- 認証は Better Auth（`web/src/lib/server/auth.ts`、セッション検証は `web/src/hooks.server.ts`）。プロバイダ可用性は env 依存（`web/src/auth.ts`）
+- セッションは `hooks.server.ts` が Better Auth の Cookie を検証して `locals.session` に設定する。クッキー/セッションの検証を経ない保護リソースアクセスを作らない
 - 認可変更を伴う PR は `security-reviewer` エージェントでロール別網羅を確認する

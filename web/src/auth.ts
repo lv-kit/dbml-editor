@@ -1,46 +1,64 @@
 import { env } from '$env/dynamic/private';
 import type { RequestEvent } from '@sveltejs/kit';
-
-type EnvSource = Record<string, string | undefined>;
+import { resolveAuthEnvironment, type AuthEnvironment } from '$lib/server/auth-environment';
 
 export interface ProviderAvailability {
-	id: string;
+	id: 'google' | 'microsoft' | 'email';
 	name: string;
 	ready: boolean;
+	registrationReady: boolean;
 }
 
-function resolveEnv(event?: RequestEvent): EnvSource {
-	return (event?.platform?.env as EnvSource | undefined) ?? (env as EnvSource);
+function resolveEnv(event?: RequestEvent): AuthEnvironment {
+	return resolveAuthEnvironment(
+		event?.platform?.env as AuthEnvironment | undefined,
+		env as AuthEnvironment
+	);
 }
 
-export function getFirebaseConfig(event?: RequestEvent) {
-	const source = resolveEnv(event);
-	return {
-		apiKey: source.FIREBASE_API_KEY ?? '',
-		authDomain: source.FIREBASE_AUTH_DOMAIN ?? '',
-		projectId: source.FIREBASE_PROJECT_ID ?? '',
-		appId: source.FIREBASE_APP_ID ?? ''
-	};
+function getString(source: AuthEnvironment, key: string): string {
+	const value = source[key];
+	return typeof value === 'string' ? value : '';
 }
 
 export function getProviderAvailability(event?: RequestEvent): ProviderAvailability[] {
 	const source = resolveEnv(event);
+	const authReady =
+		getString(source, 'BETTER_AUTH_SECRET').length >= 32 &&
+		Boolean(getString(source, 'BETTER_AUTH_URL'));
+	const emailBinding = source.EMAIL;
+	const emailReady =
+		authReady &&
+		typeof emailBinding !== 'string' &&
+		Boolean(emailBinding) &&
+		Boolean(getString(source, 'AUTH_EMAIL_FROM'));
+	const googleReady =
+		authReady &&
+		Boolean(getString(source, 'GOOGLE_CLIENT_ID')) &&
+		Boolean(getString(source, 'GOOGLE_CLIENT_SECRET'));
+	const microsoftReady =
+		authReady &&
+		Boolean(getString(source, 'MICROSOFT_CLIENT_ID')) &&
+		Boolean(getString(source, 'MICROSOFT_CLIENT_SECRET'));
 
 	return [
 		{
 			id: 'google',
 			name: 'Google',
-			ready: Boolean(source.FIREBASE_GOOGLE_ENABLED !== 'false' && source.FIREBASE_API_KEY)
+			ready: googleReady,
+			registrationReady: googleReady && emailReady
 		},
 		{
 			id: 'microsoft',
 			name: 'Microsoft',
-			ready: Boolean(source.FIREBASE_MICROSOFT_ENABLED === 'true' && source.FIREBASE_API_KEY)
+			ready: microsoftReady,
+			registrationReady: microsoftReady && emailReady
 		},
 		{
 			id: 'email',
 			name: 'Email',
-			ready: Boolean(source.FIREBASE_EMAIL_ENABLED !== 'false' && source.FIREBASE_API_KEY)
+			ready: emailReady,
+			registrationReady: emailReady
 		}
 	];
 }

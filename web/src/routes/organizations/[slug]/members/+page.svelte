@@ -149,11 +149,14 @@
 											class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
 										>
 											<option value="member">メンバー</option>
-											<option value="admin">管理者</option>
+											<option value="admin" disabled>管理者（メール確認後に設定）</option>
 											{#if currentUserRole === 'owner'}
-												<option value="owner">オーナー</option>
+												<option value="owner" disabled>オーナー（メール確認後に設定）</option>
 											{/if}
 										</select>
+										<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+											管理者・オーナー権限は、招待先がメールを確認した後に設定できます。
+										</p>
 									</div>
 
 									<div class="flex gap-3">
@@ -189,7 +192,7 @@
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{#each data.members as member}
+							{#each data.members as member (member.id)}
 								<TableRow data-testid="member-row">
 									<TableCell class="px-5 py-3">
 										{member.name}

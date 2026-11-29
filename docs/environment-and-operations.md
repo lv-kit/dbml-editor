@@ -2,20 +2,18 @@
 
 ## 環境変数（web/）
 
-正本は `web/.env.example`。認証設定は `$env/dynamic/private` から読み、ローカル Cloudflare D1 は `web/wrangler.jsonc` の `DB` binding から各リクエストで取得する。デプロイ設定は `web/wrangler.production.jsonc.example` を元に作り、実際の D1 ID を設定して使用する。
+正本は `web/.env.example`。認証設定は `$env/dynamic/private` から読み、ローカル Cloudflare D1 は `web/wrangler.jsonc` の `DB` binding から各リクエストで取得する。デプロイ設定は `web/wrangler.production.jsonc.example` を元に作り、D1 ID と Email Service の sender address を実環境に合わせて設定する。
 
-| 変数 | 必須 | 用途 | 未設定時の挙動 |
-|---|---|---|---|
-| `AUTH_SECRET` | ○ | セッション JWT の HS256 署名鍵 | セッション発行・検証時に例外（`AUTH_SECRET is not set`） |
-| `FIREBASE_API_KEY` | ○ | Firebase クライアント設定。**プロバイダ有効判定の前提条件** | 全ログイン方法が無効になり、ログイン画面は「ログイン方法が設定されていません」を表示 |
-| `FIREBASE_AUTH_DOMAIN` | ○ | Firebase クライアント設定 | 空文字として渡り Firebase 初期化が失敗する |
-| `FIREBASE_PROJECT_ID` | ○ | クライアント設定 ＋ **ID トークン検証の issuer / audience** | ID トークン検証時に例外（`FIREBASE_PROJECT_ID is not set`） |
-| `FIREBASE_APP_ID` | ○ | Firebase クライアント設定 | 空文字として渡る |
-| `FIREBASE_GOOGLE_ENABLED` | — | Google ログインの有効化 | 既定で有効（`'false'` のときのみ無効） |
-| `FIREBASE_MICROSOFT_ENABLED` | — | Microsoft ログインの有効化 | 既定で無効（`'true'` のときのみ有効） |
-| `FIREBASE_EMAIL_ENABLED` | — | メールリンクログインの有効化 | 既定で有効（`'false'` のときのみ無効） |
+| 変数                                              | 必須 | 用途                                                                                   | 未設定時の挙動                                                                                                       |
+| ------------------------------------------------- | ---- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`                              | ○    | Better Auth の署名鍵（32文字以上）                                                     | 認証設定時に例外                                                                                                     |
+| `BETTER_AUTH_URL`                                 | ○    | Better Auth のアプリ URL                                                               | 認証設定時に例外                                                                                                     |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`       | —    | Google OAuth ログインを有効化                                                          | どちらか未設定ならログイン画面に表示しない。メール送信未設定時も既存ユーザーはログイン可能だが新規登録は完了できない |
+| `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | —    | Microsoft OAuth ログインを有効化                                                       | どちらか未設定ならログイン画面に表示しない。メール送信未設定時も既存ユーザーはログイン可能だが新規登録は完了できない |
+| `AUTH_EMAIL_FROM`                                 | —    | magic link の送信元アドレス                                                            | `EMAIL` binding と両方設定されるまでメールログインと新規登録を完了できない                                           |
+| `EMAIL` binding                                   | —    | Cloudflare Email Service の送信 binding。production 設定例では `send_email` として宣言 | 未設定ならメールログインを表示しない                                                                                 |
 
-`AUTH_SECRET` は十分な長さのランダム文字列を使う。環境変数を追加・変更したら `web/.env.example` を同一コミットで更新する（`.claude/rules/common/doc-sync.md`）。
+`BETTER_AUTH_SECRET` は32文字以上のランダム文字列を使う。`AUTH_EMAIL_FROM` は表示名を含まない送信アドレスにし、`web/wrangler.production.jsonc.example` の `EMAIL` binding の `allowed_sender_addresses` と同じ値にする。送信アドレスは Email Service に登録したドメインに属する必要がある。ローカルの `web/wrangler.jsonc` には Email Service binding を設定しない。Wrangler の local simulator はメール本文をログとローカルファイルに保存するため、ローカルでは email magic link を無効にする。環境変数を追加・変更したら `web/.env.example` を同一コミットで更新する。
 
 秘密情報をコードに直書きしないこと。`.env*` の読み取りは permissions.deny で禁止されている。
 
@@ -50,10 +48,10 @@ pnpm run tauri:dev
 
 ## 検証コマンド
 
-| 領域 | 型/静的検査 | Lint / 整形 | テスト |
-|---|---|---|---|
-| `web/` | `pnpm run check` | `pnpm run lint` / `pnpm run format` | `pnpm run test:unit --run` / `pnpm run test:e2e` / `pnpm run test`（両方） |
-| `dbml-studio/` | `pnpm run check` | web の Prettier 設定に準拠 | `pnpm run test` |
+| 領域           | 型/静的検査      | Lint / 整形                         | テスト                                                                     |
+| -------------- | ---------------- | ----------------------------------- | -------------------------------------------------------------------------- |
+| `web/`         | `pnpm run check` | `pnpm run lint` / `pnpm run format` | `pnpm run test:unit --run` / `pnpm run test:e2e` / `pnpm run test`（両方） |
+| `dbml-studio/` | `pnpm run check` | web の Prettier 設定に準拠          | `pnpm run test`                                                            |
 
 コード変更後は **対象テスト → `pnpm run check` → `pnpm run lint` → 全テスト** をすべて通す。UI を変更した場合は日本語フォントを確認したうえで Playwright のスクリーンショットを撮る。
 
@@ -61,11 +59,11 @@ pnpm run tauri:dev
 
 Vitest は3プロジェクトに分かれる（`web/vite.config.ts`）。アサーションが1つもないテストは失敗する（`expect.requireAssertions`）。
 
-| プロジェクト | 対象 | 実行環境 |
-|---|---|---|
-| `client` | `src/**/*.svelte.{test,spec}.{js,ts}`（`src/lib/server/**` を除外） | Playwright Chromium（headless） |
-| `server` | `src/**/*.{test,spec}.{js,ts}`（`*.svelte.*` を除外） | Node |
-| `storybook` | `.storybook` の設定に基づくストーリー | Playwright Chromium（headless） |
+| プロジェクト | 対象                                                                | 実行環境                        |
+| ------------ | ------------------------------------------------------------------- | ------------------------------- |
+| `client`     | `src/**/*.svelte.{test,spec}.{js,ts}`（`src/lib/server/**` を除外） | Playwright Chromium（headless） |
+| `server`     | `src/**/*.{test,spec}.{js,ts}`（`*.svelte.*` を除外）               | Node                            |
+| `storybook`  | `.storybook` の設定に基づくストーリー                               | Playwright Chromium（headless） |
 
 E2E は Playwright（`**/*.e2e.{ts,js}`）。`pnpm run build && pnpm run preview`（`wrangler dev`、port 4173）を webServer として起動する。
 
@@ -73,13 +71,13 @@ E2E は Playwright（`**/*.e2e.{ts,js}`）。`pnpm run build && pnpm run preview
 
 ## ビルド・デプロイ
 
-| 対象 | コマンド |
-|---|---|
-| web ビルド | `pnpm run build`（出力 `.svelte-kit/cloudflare/`） |
-| web ローカルプレビュー | `pnpm run preview`（`wrangler dev`、port 4173） |
-| Cloudflare 型生成 | `pnpm run gen`（`wrangler types`） |
-| studio ビルド | `pnpm run tauri:build` / `tauri:build:mac`（`.app`）/ `tauri:build:windows`（`nsis`, `msi`） |
-| Storybook | `pnpm run storybook`（port 6006）/ `pnpm run build-storybook` |
+| 対象                   | コマンド                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| web ビルド             | `pnpm run build`（出力 `.svelte-kit/cloudflare/`）                                           |
+| web ローカルプレビュー | `pnpm run preview`（`wrangler dev`、port 4173）                                              |
+| Cloudflare 型生成      | `pnpm run gen`（`wrangler types`）                                                           |
+| studio ビルド          | `pnpm run tauri:build` / `tauri:build:mac`（`.app`）/ `tauri:build:windows`（`nsis`, `msi`） |
+| Storybook              | `pnpm run storybook`（port 6006）/ `pnpm run build-storybook`                                |
 
 `wrangler deploy` は permissions.deny で防御されている。デプロイは人間の承認を経て実施する。
 
