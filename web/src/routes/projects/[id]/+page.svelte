@@ -16,6 +16,7 @@
 	let isEdited = $derived(content !== savedContent);
 	let isSaving = $state(false);
 	let hasStarted = $state(false);
+	let activePanel = $state<'editor' | 'diagram'>('editor');
 	let fileInput = $state<HTMLInputElement>();
 	let fileHandle = $state<FileSystemFileHandle | null>(null);
 
@@ -237,14 +238,41 @@
 		{/if}
 
 		<!-- Editor + Diagram split -->
-		<div class="flex flex-1 overflow-hidden">
+		<nav
+			class="flex gap-2 border-b border-gray-700 bg-gray-800 p-2 md:hidden"
+			aria-label="表示切替"
+		>
+			<button
+				type="button"
+				aria-pressed={activePanel === 'editor'}
+				onclick={() => (activePanel = 'editor')}
+				class="rounded px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none {activePanel ===
+				'editor'
+					? 'bg-blue-600 font-medium text-white'
+					: 'text-gray-300 hover:bg-gray-700'}">コード</button
+			>
+			<button
+				type="button"
+				aria-pressed={activePanel === 'diagram'}
+				onclick={() => (activePanel = 'diagram')}
+				class="rounded px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none {activePanel ===
+				'diagram'
+					? 'bg-blue-600 font-medium text-white'
+					: 'text-gray-300 hover:bg-gray-700'}">図</button
+			>
+		</nav>
+		<div class="flex min-h-0 flex-1 overflow-hidden">
 			<!-- Code Editor -->
-			<div class="h-full w-1/2 border-r border-gray-700">
+			<div
+				class="h-full w-full border-r border-gray-700 md:block md:w-1/2 {activePanel === 'editor'
+					? ''
+					: 'hidden'}"
+			>
 				<DbmlCodeEditor value={content} onchange={(v) => (content = v)} />
 			</div>
 
 			<!-- Diagram -->
-			<div class="h-full w-1/2">
+			<div class="h-full w-full md:block md:w-1/2 {activePanel === 'diagram' ? '' : 'hidden'}">
 				<DbmlDiagram dbml={content} onchange={(v) => (content = v)} />
 			</div>
 		</div>
