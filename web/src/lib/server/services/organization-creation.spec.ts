@@ -181,17 +181,24 @@ describe('createOrganizationForOwner with local D1', () => {
 			locals: { session: uppercaseSession, db },
 			url: new URL('https://example.test/organizations')
 		} as Parameters<typeof organizationsLoad>[0]);
+		if (!organizations || !('organizations' in organizations)) {
+			throw new Error('organization list did not return data');
+		}
 		expect(organizations.organizations).toHaveLength(1);
 
 		const organizationDetails = await organizationDetailLoad({
 			params: { id: String(existingOrganization.id) },
 			locals: { session: uppercaseSession, db }
 		} as Parameters<typeof organizationDetailLoad>[0]);
+		if (!organizationDetails || !('currentUser' in organizationDetails)) {
+			throw new Error('organization detail did not return data');
+		}
 		expect(organizationDetails.currentUser?.id).toBe(owner.id);
 
 		const accountForm = new FormData();
 		accountForm.set('name', 'Unicode account');
 		accountForm.set('userType', 'personal');
+		// The action only reads request, locals, and cookies from this event stub.
 		const accountResult = signupAccountActions.default({
 			request: new Request('https://example.test/signup/account', {
 				method: 'POST',
@@ -205,7 +212,7 @@ describe('createOrganizationForOwner with local D1', () => {
 				get: () => undefined,
 				delete: () => undefined
 			}
-		} as Parameters<typeof signupAccountActions.default>[0]);
+		} as unknown as Parameters<typeof signupAccountActions.default>[0]);
 		await expect(accountResult).rejects.toMatchObject({ status: 303 });
 		const [createdAccount] = await db.select().from(user).where(eq(user.email, 'éva@example.test'));
 		expect(createdAccount?.email).toBe('éva@example.test');
