@@ -47,6 +47,7 @@
 	let currentPath = $state<string | null>(null);
 	let currentFileName = $state('untitled.dbml');
 	let hasStarted = $state(false);
+	let activePanel = $state<'editor' | 'diagram'>('editor');
 	let isBusy = $state(false);
 	let errorMessage = $state<string | null>(null);
 	let isDark = $state(typeof document !== 'undefined' && document.documentElement.classList.contains('dark'));
@@ -391,16 +392,46 @@ Table users {
 		{#if !validation.valid}
 			<div
 				class="border-b border-amber-600/40 bg-amber-100 px-4 py-2 text-sm text-amber-950 dark:border-amber-300/40 dark:bg-amber-300/15 dark:text-amber-100"
+				role="alert"
+				aria-live="assertive"
 			>
 				{validation.error}
 			</div>
 		{/if}
 
-		<div class="flex flex-1 overflow-hidden">
-			<section class="h-full w-1/2 border-r border-border">
+		<nav class="flex gap-2 border-b border-border p-2 md:hidden" aria-label={text.viewMode}>
+			<button
+				type="button"
+				aria-pressed={activePanel === 'editor'}
+				onclick={() => (activePanel = 'editor')}
+				class="rounded px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none {activePanel === 'editor'
+					? 'bg-primary font-medium text-primary-foreground'
+					: 'text-muted-foreground hover:bg-accent'}"
+			>
+				{text.editor}
+			</button>
+			<button
+				type="button"
+				aria-pressed={activePanel === 'diagram'}
+				onclick={() => (activePanel = 'diagram')}
+				class="rounded px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none {activePanel === 'diagram'
+					? 'bg-primary font-medium text-primary-foreground'
+					: 'text-muted-foreground hover:bg-accent'}"
+			>
+				{text.diagram}
+			</button>
+		</nav>
+		<div class="flex min-h-0 flex-1 overflow-hidden">
+			<section
+				class="h-full w-full border-r border-border md:block md:w-1/2 {activePanel === 'editor'
+					? ''
+					: 'hidden'}"
+			>
 				<DbmlCodeEditor value={content} onchange={(value) => (content = value)} darkMode={isDark} />
 			</section>
-			<section class="h-full w-1/2">
+			<section
+				class="h-full w-full md:block md:w-1/2 {activePanel === 'diagram' ? '' : 'hidden'}"
+			>
 				<DbmlDiagram
 					dbml={content}
 					onchange={(value) => (content = value)}
