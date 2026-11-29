@@ -1,5 +1,4 @@
 import { redirect } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { eq, and, isNull } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
@@ -13,7 +12,7 @@ export const load: PageServerLoad = async (event) => {
 	}
 
 	// Check if user already exists in database
-	const [existingUser] = await db
+	const [existingUser] = await event.locals.db
 		.select()
 		.from(user)
 		.where(and(eq(user.email, session.email), isNull(user.deletedAt)));

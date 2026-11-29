@@ -1,4 +1,3 @@
-import { db } from '$lib/server/db';
 import { project, user } from '$lib/server/db/schema';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
@@ -10,7 +9,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		throw redirect(303, '/login');
 	}
 
-	const [currentUser] = await db
+	const [currentUser] = await locals.db
 		.select({ id: user.id, name: user.name })
 		.from(user)
 		.where(and(eq(user.email, session.email), isNull(user.deletedAt)));
@@ -18,7 +17,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		throw redirect(303, '/signup');
 	}
 
-	const projects = await db
+	const projects = await locals.db
 		.select()
 		.from(project)
 		.where(and(eq(project.userId, currentUser.id), isNull(project.deletedAt)))
@@ -34,7 +33,7 @@ export const actions: Actions = {
 			return fail(401, { error: '認証が必要です' });
 		}
 
-		const [currentUser] = await db
+		const [currentUser] = await locals.db
 			.select({ id: user.id })
 			.from(user)
 			.where(and(eq(user.email, session.email), isNull(user.deletedAt)));
@@ -49,7 +48,7 @@ export const actions: Actions = {
 			return fail(400, { error: 'プロジェクト名を入力してください' });
 		}
 
-		const [inserted] = await db
+		const [inserted] = await locals.db
 			.insert(project)
 			.values({
 				name: name.trim(),

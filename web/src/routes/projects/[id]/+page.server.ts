@@ -1,4 +1,3 @@
-import { db } from '$lib/server/db';
 import { project, user } from '$lib/server/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
@@ -15,7 +14,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		throw redirect(303, '/projects');
 	}
 
-	const [currentUser] = await db
+	const [currentUser] = await locals.db
 		.select({ id: user.id })
 		.from(user)
 		.where(and(eq(user.email, session.email), isNull(user.deletedAt)));
@@ -23,7 +22,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		throw redirect(303, '/signup');
 	}
 
-	const [proj] = await db
+	const [proj] = await locals.db
 		.select()
 		.from(project)
 		.where(and(eq(project.id, projectId), isNull(project.deletedAt)));
@@ -51,7 +50,7 @@ export const actions: Actions = {
 			return fail(400, { error: '無効なプロジェクトIDです' });
 		}
 
-		const [currentUser] = await db
+		const [currentUser] = await locals.db
 			.select({ id: user.id })
 			.from(user)
 			.where(and(eq(user.email, session.email), isNull(user.deletedAt)));
@@ -67,7 +66,7 @@ export const actions: Actions = {
 		}
 
 		// Verify ownership before saving
-		const [proj] = await db
+		const [proj] = await locals.db
 			.select({ userId: project.userId })
 			.from(project)
 			.where(and(eq(project.id, projectId), isNull(project.deletedAt)));
@@ -75,7 +74,7 @@ export const actions: Actions = {
 			return fail(403, { error: 'このプロジェクトを編集する権限がありません' });
 		}
 
-		const updatedProjects = await db
+		const updatedProjects = await locals.db
 			.update(project)
 			.set({
 				dbmlContent,

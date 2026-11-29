@@ -8,7 +8,7 @@
 |---|---|
 | フレームワーク | SvelteKit 2 / Svelte 5（runes 強制: `svelte.config.js` の `dynamicCompileOptions`） |
 | 実行環境 | Cloudflare Workers（`@sveltejs/adapter-cloudflare`、`wrangler.jsonc`） |
-| DB | PostgreSQL + Drizzle ORM（`postgres-js` ドライバ） |
+| DB | Cloudflare D1（SQLite）+ Drizzle ORM |
 | 認証 | Firebase Authentication（クライアント SDK）+ 自前セッション JWT（`jose`） |
 | UI | Tailwind CSS 4 + shadcn（`components.json`）、`bits-ui`、`tailwind-variants` |
 | エディタ | CodeMirror 6 |
@@ -46,9 +46,10 @@
 ## リクエストの流れ（web/）
 
 1. `src/hooks.ts` の `reroute` が Paraglide の `deLocalizeUrl` でロケール接頭辞を除去
-2. `src/hooks.server.ts` の `handleSession` が `session` Cookie を検証して `event.locals.session` を設定（不正・不在なら `null`）
-3. 続く `handleParaglide` がロケールを解決し、`%paraglide.lang%` / `%paraglide.dir%` を HTML へ差し込む
-4. 各 `+page.server.ts` が `locals.session` を起点に認証・認可を判定
+2. `src/hooks.server.ts` の `handleDatabase` がリクエストの D1 binding から Drizzle client を作成し、`event.locals.db` を設定
+3. 続く `handleSession` が `session` Cookie を検証して `event.locals.session` を設定（不正・不在なら `null`）
+4. `handleParaglide` がロケールを解決し、`%paraglide.lang%` / `%paraglide.dir%` を HTML へ差し込む
+5. 各 `+page.server.ts` が `locals.session` を起点に認証・認可を判定し、`locals.db` でデータを取得・更新
 
 `App.Locals.session` の型は `SessionPayload`（`src/app.d.ts`）。
 

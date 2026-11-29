@@ -14,6 +14,7 @@ declare global {
 		// interface Error {}
 		interface Locals {
 			session: SessionPayload | null;
+			db: import('$lib/server/db').DbClient;
 		}
 		interface PageData {
 			firebaseConfig?: {

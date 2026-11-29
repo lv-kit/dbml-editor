@@ -1,5 +1,4 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
 import { organization, user } from '$lib/server/db/schema';
 import { eq, and, isNull, sql } from 'drizzle-orm';
 import {
@@ -12,13 +11,14 @@ import {
 	type MemberRole
 } from '$lib/members';
 import type { Actions, PageServerLoad } from './$types';
+import { isDuplicateUserEmailError } from '$lib/server/services/duplicate-user-email-error';
 
 async function resolveCurrentUser(locals: App.Locals, orgId: number) {
 	const session = locals.session;
 	if (!session?.email) return null;
 
 	const normalizedEmail = session.email.trim().toLowerCase();
-	const [currentUser] = await db
+	const [currentUser] = await locals.db
 		.select()
 		.from(user)
 		.where(
@@ -39,7 +39,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		throw redirect(303, `/login?returnTo=${returnTo}`);
 	}
 
-	const [org] = await db
+	const [org] = await locals.db
 		.select()
 		.from(organization)
 		.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
@@ -54,7 +54,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		throw error(403, 'この組織へのアクセス権がありません');
 	}
 
-	const members = await db
+	const members = await locals.db
 		.select()
 		.from(user)
 		.where(and(eq(user.organizationId, org.id), isNull(user.deletedAt)));
@@ -74,7 +74,7 @@ export const actions: Actions = {
 		const email = data.get('email');
 		const role = data.get('role');
 
-		const [org] = await db
+		const [org] = await locals.db
 			.select()
 			.from(organization)
 			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
@@ -110,7 +110,7 @@ export const actions: Actions = {
 		try {
 			const normalizedInsertEmail = email.trim().toLowerCase();
 
-			const [existingUser] = await db
+			const [existingUser] = await locals.db
 				.select({ id: user.id })
 				.from(user)
 				.where(and(sql`lower(${user.email}) = ${normalizedInsertEmail}`, isNull(user.deletedAt)));
@@ -119,7 +119,7 @@ export const actions: Actions = {
 				return fail(409, { error: 'このメールアドレスは既に登録されています' });
 			}
 
-			await db.insert(user).values({
+			await locals.db.insert(user).values({
 				name: name.trim(),
 				email: normalizedInsertEmail,
 				userType: 'corporate',
@@ -127,8 +127,7 @@ export const actions: Actions = {
 				organizationId: org.id
 			});
 		} catch (err) {
-			const pgCode = (err as { code?: string })?.code;
-			if (pgCode === '23505') {
+			if (isDuplicateUserEmailError(err)) {
 				return fail(409, { error: 'このメールアドレスは既に登録されています' });
 			}
 			return fail(500, { error: 'メンバーの追加に失敗しました' });
@@ -147,7 +146,7 @@ export const actions: Actions = {
 		const targetUserId = data.get('targetUserId');
 		const newRole = data.get('role');
 
-		const [org] = await db
+		const [org] = await locals.db
 			.select()
 			.from(organization)
 			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
@@ -175,7 +174,7 @@ export const actions: Actions = {
 			return fail(400, { error: '無効な権限です' });
 		}
 
-		const [targetUser] = await db
+		const [targetUser] = await locals.db
 			.select()
 			.from(user)
 			.where(
@@ -200,7 +199,7 @@ export const actions: Actions = {
 		}
 
 		try {
-			const updatedUsers = await db
+			const updatedUsers = await locals.db
 				.update(user)
 				.set({ role: newRole })
 				.where(
@@ -227,7 +226,7 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const targetUserId = data.get('targetUserId');
 
-		const [org] = await db
+		const [org] = await locals.db
 			.select()
 			.from(organization)
 			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
@@ -251,7 +250,7 @@ export const actions: Actions = {
 			return fail(400, { error: '無効なユーザーIDです' });
 		}
 
-		const [targetUser] = await db
+		const [targetUser] = await locals.db
 			.select()
 			.from(user)
 			.where(
@@ -271,7 +270,7 @@ export const actions: Actions = {
 		}
 
 		try {
-			const removed = await db
+			const removed = await locals.db
 				.update(user)
 				.set({ deletedAt: new Date() })
 				.where(

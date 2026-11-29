@@ -3,6 +3,15 @@ import { getTextDirection } from '$lib/paraglide/runtime';
 import { paraglideMiddleware } from '$lib/paraglide/server';
 import { sequence } from '@sveltejs/kit/hooks';
 import { verifySessionCookie, COOKIE_NAME } from '$lib/server/session';
+import { createDb } from '$lib/server/db';
+
+const handleDatabase: Handle = ({ event, resolve }) => {
+	const binding = event.platform?.env.DB;
+	if (!binding) throw new Error('D1 binding is not available');
+
+	event.locals.db = createDb(binding);
+	return resolve(event);
+};
 
 const handleParaglide: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
@@ -27,4 +36,4 @@ const handleSession: Handle = async ({ event, resolve }) => {
 	return resolve(event);
 };
 
-export const handle: Handle = sequence(handleSession, handleParaglide);
+export const handle: Handle = sequence(handleDatabase, handleSession, handleParaglide);

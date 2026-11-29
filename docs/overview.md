@@ -6,7 +6,7 @@ DBML（Database Markup Language）をテキストと ER 図の双方向で編集
 
 | アプリ | ディレクトリ | 形態 | 保存先 | 認証 |
 |---|---|---|---|---|
-| DBML Editor | `web/` | SvelteKit Web（Cloudflare Workers） | PostgreSQL（プロジェクト単位）＋ ローカルファイル | Firebase 認証必須 |
+| DBML Editor | `web/` | SvelteKit Web（Cloudflare Workers） | Cloudflare D1（プロジェクト単位）＋ ローカルファイル | Firebase 認証必須 |
 | DBML Studio | `dbml-studio/` | SvelteKit + Tauri 2 デスクトップ | ローカルファイルのみ | なし（ローカル完結） |
 
 両アプリは **エディタ・ダイアグラムの中核ロジックを同一仕様** で持つ（実装はコピーで並存。詳細は [known-gaps.md](known-gaps.md)）。
