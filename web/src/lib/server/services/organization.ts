@@ -1,5 +1,5 @@
-import { eq, and, isNull, or, sql } from 'drizzle-orm';
-import { organization, user, project } from '$lib/server/db/schema';
+import { eq, and, exists, isNull, or, sql } from 'drizzle-orm';
+import { authUser, organization, user, project } from '$lib/server/db/schema';
 import type { DbClient } from '$lib/server/db';
 
 export type OrganizationRole = 'owner' | 'admin';
@@ -24,10 +24,21 @@ export interface OrganizationRepository {
 		userId: number,
 		organizationId: number
 	): Promise<{ id: number; role: string | null } | undefined>;
-	findUserByEmail(
-		email: string
-	): Promise<{ id: number; organizationId: number | null } | undefined>;
-	updateUserRole(userId: number, role: string, organizationId: number): Promise<{ id: number }[]>;
+	findUserByEmail(email: string): Promise<
+		| {
+				id: number;
+				organizationId: number | null;
+				authUserId: string | null;
+				authUserEmailVerified: boolean | null;
+		  }
+		| undefined
+	>;
+	updateUserRole(
+		userId: number,
+		role: string,
+		organizationId: number,
+		expectedAuthUserId: string
+	): Promise<{ id: number }[]>;
 	findUserIdsByOrganization(organizationId: number): Promise<{ id: number }[]>;
 	softDeleteProjectsByUserId(userId: number, deletedAt: Date): Promise<void>;
 	softDeleteOrganization(organizationId: number, deletedAt: Date): Promise<void>;
@@ -57,18 +68,36 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 		async findUserByEmail(email: string) {
 			const normalizedEmail = email.trim().toLowerCase();
 			const [u] = await db
-				.select({ id: user.id, organizationId: user.organizationId })
+				.select({
+					id: user.id,
+					organizationId: user.organizationId,
+					authUserId: user.authUserId,
+					authUserEmailVerified: authUser.emailVerified
+				})
 				.from(user)
+				.leftJoin(authUser, eq(user.authUserId, authUser.id))
 				.where(and(sql`lower(${user.email}) = ${normalizedEmail}`, isNull(user.deletedAt)));
 			return u;
 		},
-		async updateUserRole(userId: number, role: string, organizationId: number) {
+		async updateUserRole(
+			userId: number,
+			role: string,
+			organizationId: number,
+			expectedAuthUserId: string
+		) {
 			const updated = await db
 				.update(user)
 				.set({ role, organizationId })
 				.where(
 					and(
 						eq(user.id, userId),
+						eq(user.authUserId, expectedAuthUserId),
+						exists(
+							db
+								.select({ id: authUser.id })
+								.from(authUser)
+								.where(and(eq(authUser.id, expectedAuthUserId), eq(authUser.emailVerified, true)))
+						),
 						isNull(user.deletedAt),
 						or(isNull(user.organizationId), eq(user.organizationId, organizationId))
 					)
@@ -89,6 +118,47 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 			await db.update(organization).set({ deletedAt }).where(eq(organization.id, organizationId));
 		}
 	};
+}
+
+export async function updateOrganizationMemberRole(
+	db: DbClient,
+	params: {
+		organizationId: number;
+		userId: number;
+		role: string;
+		expectedAuthUserId: string | null;
+	}
+): Promise<boolean> {
+	const { organizationId, userId, role, expectedAuthUserId } = params;
+	if (role !== 'member' && !expectedAuthUserId) return false;
+
+	const verifiedIdentityCondition =
+		role === 'member' || expectedAuthUserId === null
+			? undefined
+			: and(
+					eq(user.authUserId, expectedAuthUserId),
+					exists(
+						db
+							.select({ id: authUser.id })
+							.from(authUser)
+							.where(and(eq(authUser.id, expectedAuthUserId), eq(authUser.emailVerified, true)))
+					)
+				);
+
+	const updated = await db
+		.update(user)
+		.set({ role })
+		.where(
+			and(
+				eq(user.id, userId),
+				eq(user.organizationId, organizationId),
+				isNull(user.deletedAt),
+				verifiedIdentityCondition
+			)
+		)
+		.returning({ id: user.id });
+
+	return updated.length > 0;
 }
 
 export async function addOrganizationAdmin(
@@ -127,14 +197,24 @@ export async function addOrganizationAdmin(
 	if (targetUser.id === requestingUserId) {
 		return { success: false, error: '自分自身のロールは変更できません' };
 	}
-
 	// Prevent moving users from another organization
 	if (targetUser.organizationId && targetUser.organizationId !== organizationId) {
 		return { success: false, error: 'このユーザーは別の組織に所属しています' };
 	}
+	if (!targetUser.authUserId || !targetUser.authUserEmailVerified) {
+		return {
+			success: false,
+			error: 'メール確認が完了していないユーザーには管理者権限を付与できません'
+		};
+	}
 
 	// Update target user's role and organization
-	const updated = await repo.updateUserRole(targetUser.id, 'admin', organizationId);
+	const updated = await repo.updateUserRole(
+		targetUser.id,
+		'admin',
+		organizationId,
+		targetUser.authUserId
+	);
 	if (updated.length === 0) {
 		return { success: false, error: 'ユーザーの更新に失敗しました' };
 	}

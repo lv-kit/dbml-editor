@@ -10,7 +10,7 @@ description: dbml-editor のコードベースに素早く入るためのオン�
 
 | ディレクトリ | 内容 |
 |---|---|
-| `web/` | SvelteKit Web アプリ（Cloudflare Workers / Drizzle / Firebase Auth / shadcn+Tailwind4） |
+| `web/` | SvelteKit Web アプリ（Cloudflare Workers / D1 / Drizzle / Better Auth / shadcn+Tailwind4） |
 | `dbml-studio/` | SvelteKit + Tauri デスクトップアプリ |
 | `.claude/` | Claude Code ハーネス（rules/hooks/agents/commands/workflows/skills） |
 | `.codex/` | 管理セッション（タスク分解・検証） |
@@ -22,7 +22,7 @@ description: dbml-editor のコードベースに素早く入るためのオン�
 |---|---|
 | `src/routes/**` | ページ・API（`+page.svelte` / `+page.server.ts` / `+server.ts`） |
 | `src/lib/server/db/schema.ts` | Drizzle スキーマ（DB の正本） |
-| `src/lib/server/{session,firebase-auth,services}` | サーバ専用（認証/セッション） |
+| `src/lib/server/{auth,session,services}` | サーバ専用（認証/セッション） |
 | `src/auth.ts` / `hooks.server.ts` | 認証設定・リクエストフック |
 | `src/lib/{dbml-validator,members,file-system}.ts` | 純粋ドメインロジック |
 | `src/lib/components/` | UI（shadcn ベース） |

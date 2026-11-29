@@ -1,11 +1,19 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
-import type { SessionPayload } from '$lib/server/session';
-
 declare global {
 	namespace App {
 		interface Platform {
-			env: Env;
+			env: Env & {
+				EMAIL?: {
+					send(message: {
+						from: string;
+						to: string;
+						subject: string;
+						text: string;
+						html: string;
+					}): Promise<{ messageId: string }>;
+				};
+			};
 			ctx: ExecutionContext;
 			caches: CacheStorage;
 			cf?: IncomingRequestCfProperties;
@@ -13,16 +21,18 @@ declare global {
 
 		// interface Error {}
 		interface Locals {
-			session: SessionPayload | null;
+			session: {
+				uid: string;
+				email: string;
+				name: string;
+				emailVerified: boolean;
+				sessionEpoch: number;
+			} | null;
 			db: import('$lib/server/db').DbClient;
 		}
 		interface PageData {
-			firebaseConfig?: {
-				apiKey: string;
-				authDomain: string;
-				projectId: string;
-				appId: string;
-			};
+			providers?: import('./auth').ProviderAvailability[];
+			returnTo?: string;
 		}
 		// interface PageState {}
 	}

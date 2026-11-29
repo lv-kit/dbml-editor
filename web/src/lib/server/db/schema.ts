@@ -1,5 +1,86 @@
 import { sql } from 'drizzle-orm';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+
+export const authUser = sqliteTable('auth_user', {
+	id: text('id').primaryKey(),
+	name: text('name').notNull(),
+	email: text('email').notNull().unique(),
+	emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
+	sessionEpoch: integer('session_epoch').notNull().default(0),
+	image: text('image'),
+	createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+	updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull()
+});
+
+export const authSession = sqliteTable(
+	'auth_session',
+	{
+		id: text('id').primaryKey(),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+		token: text('token').notNull().unique(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+		sessionEpoch: integer('session_epoch').notNull().default(0),
+		ipAddress: text('ip_address'),
+		userAgent: text('user_agent'),
+		userId: text('user_id')
+			.notNull()
+			.references(() => authUser.id, { onDelete: 'cascade' })
+	},
+	(table) => [index('auth_session_user_id_index').on(table.userId)]
+);
+
+export const authAccount = sqliteTable(
+	'auth_account',
+	{
+		id: text('id').primaryKey(),
+		accountId: text('account_id').notNull(),
+		providerId: text('provider_id').notNull(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => authUser.id, { onDelete: 'cascade' }),
+		sessionEpoch: integer('session_epoch').notNull().default(0),
+		accessToken: text('access_token'),
+		refreshToken: text('refresh_token'),
+		idToken: text('id_token'),
+		accessTokenExpiresAt: integer('access_token_expires_at', { mode: 'timestamp_ms' }),
+		refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp_ms' }),
+		scope: text('scope'),
+		password: text('password'),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(table) => [
+		index('auth_account_user_id_index').on(table.userId),
+		uniqueIndex('auth_account_provider_account_unique').on(table.providerId, table.accountId)
+	]
+);
+
+export const authRateLimit = sqliteTable('auth_rate_limit', {
+	id: text('id').primaryKey(),
+	key: text('key').notNull().unique(),
+	count: integer('count').notNull(),
+	lastRequest: integer('last_request', { mode: 'number' }).notNull()
+});
+
+export const authEmailLock = sqliteTable('auth_email_lock', {
+	email: text('email').primaryKey(),
+	owner: text('owner').notNull(),
+	expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull()
+});
+
+export const authVerification = sqliteTable(
+	'auth_verification',
+	{
+		id: text('id').primaryKey(),
+		identifier: text('identifier').notNull(),
+		value: text('value').notNull(),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+	},
+	(table) => [index('auth_verification_identifier_index').on(table.identifier)]
+);
 
 export const task = sqliteTable('task', {
 	id: integer('id').primaryKey({ autoIncrement: true }),
@@ -26,6 +107,9 @@ export const user = sqliteTable('user', {
 	organizationId: integer('organization_id').references(() => organization.id),
 	authProvider: text('auth_provider'),
 	authProviderId: text('auth_provider_id'),
+	authUserId: text('auth_user_id')
+		.unique()
+		.references(() => authUser.id),
 	createdAt: integer('created_at', { mode: 'timestamp_ms' })
 		.notNull()
 		.default(sql`(unixepoch() * 1000)`),

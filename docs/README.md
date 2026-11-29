@@ -10,7 +10,7 @@
 |---|---|
 | [overview.md](overview.md) | プロダクト概要、2つのアプリの位置づけ、機能一覧 |
 | [architecture.md](architecture.md) | 技術スタック、層構造、ビルド・デプロイ構成 |
-| [authentication.md](authentication.md) | Firebase 認証、セッション、ログイン/サインアップ導線 |
+| [authentication.md](authentication.md) | Better Auth、セッション、ログイン/サインアップ導線 |
 | [organizations-and-members.md](organizations-and-members.md) | 組織・ロール・権限マトリクス、メンバー操作 |
 | [projects.md](projects.md) | プロジェクト管理、保存、ローカルファイル連携 |
 | [dbml-editor.md](dbml-editor.md) | コードエディタとダイアグラムの編集仕様（両アプリ共通） |

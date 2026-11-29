@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
 	import {
 		Card,
@@ -12,12 +10,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { Alert, AlertDescription } from '$lib/components/ui/alert';
-	import {
-		initFirebase,
-		signInWithGoogle,
-		signInWithMicrosoft,
-		sendEmailSignInLink
-	} from '$lib/firebase';
+	import { authClient } from '$lib/auth-client';
 
 	let { data } = $props();
 
@@ -25,35 +18,27 @@
 	let emailSent = $state(false);
 	let loading = $state(false);
 	let errorMessage = $state('');
-	let returnTo = $state('/signup');
+	const returnTo = $derived(data.returnTo);
 
 	const googleProvider = $derived(data.providers.find((p) => p.id === 'google'));
 	const microsoftProvider = $derived(data.providers.find((p) => p.id === 'microsoft'));
 	const emailProvider = $derived(data.providers.find((p) => p.id === 'email'));
-
-	onMount(() => {
-		initFirebase(data.firebaseConfig);
-		returnTo = new URLSearchParams(window.location.search).get('returnTo') ?? '/signup';
-	});
-
-	async function createSession(idToken: string) {
-		const res = await fetch('/api/session', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ idToken })
-		});
-		if (!res.ok) throw new Error('セッションの作成に失敗しました');
-		await goto(returnTo);
-	}
+	const oauthRegistrationReady = $derived(
+		data.providers.some((provider) => provider.id !== 'email' && provider.registrationReady)
+	);
 
 	async function handleGoogleLogin() {
 		loading = true;
 		errorMessage = '';
 		try {
-			const idToken = await signInWithGoogle();
-			await createSession(idToken);
-		} catch (e) {
-			errorMessage = e instanceof Error ? e.message : 'Googleログインに失敗しました';
+			const result = await authClient.signIn.social({
+				provider: 'google',
+				callbackURL: returnTo,
+				errorCallbackURL: '/login?error=oauth'
+			});
+			if (result.error) throw new Error('Googleログインに失敗しました');
+		} catch {
+			errorMessage = 'Googleログインに失敗しました';
 			loading = false;
 		}
 	}
@@ -62,24 +47,36 @@
 		loading = true;
 		errorMessage = '';
 		try {
-			const idToken = await signInWithMicrosoft();
-			await createSession(idToken);
-		} catch (e) {
-			errorMessage = e instanceof Error ? e.message : 'Microsoftログインに失敗しました';
+			const result = await authClient.signIn.social({
+				provider: 'microsoft',
+				callbackURL: returnTo,
+				errorCallbackURL: '/login?error=oauth'
+			});
+			if (result.error) throw new Error('Microsoftログインに失敗しました');
+		} catch {
+			errorMessage = 'Microsoftログインに失敗しました';
 			loading = false;
 		}
 	}
 
 	async function handleEmailLogin(event: Event) {
 		event.preventDefault();
-		if (!email) return;
+		const targetEmail = data.magicLinkOnlyEmail ?? email;
+		if (!targetEmail) return;
 		loading = true;
 		errorMessage = '';
 		try {
-			await sendEmailSignInLink(email);
+			const callbackURL = new URL('/login/email-callback', window.location.origin);
+			callbackURL.searchParams.set('returnTo', returnTo);
+			const result = await authClient.signIn.magicLink({
+				email: targetEmail.trim(),
+				callbackURL: callbackURL.toString(),
+				errorCallbackURL: '/login?error=magic-link'
+			});
+			if (result.error) throw new Error('メールの送信に失敗しました');
 			emailSent = true;
-		} catch (e) {
-			errorMessage = e instanceof Error ? e.message : 'メールの送信に失敗しました';
+		} catch {
+			errorMessage = 'メールの送信に失敗しました';
 		} finally {
 			loading = false;
 		}
@@ -99,13 +96,32 @@
 				<CardDescription>下記の方法でログインできます</CardDescription>
 			</CardHeader>
 			<CardContent class="space-y-4">
+				{#if data.errorMessage}
+					<Alert variant="destructive">
+						<AlertDescription>{data.errorMessage}</AlertDescription>
+					</Alert>
+				{/if}
+				{#if data.magicLinkOnlyEmail}
+					<Alert>
+						<AlertDescription>
+							登録済みのメンバーです。業務アカウントを安全に確認するため、登録メール宛てのログインリンクを使ってください。
+						</AlertDescription>
+					</Alert>
+				{/if}
+				{#if !emailProvider?.ready && (googleProvider?.ready || microsoftProvider?.ready)}
+					<Alert>
+						<AlertDescription>
+							新規登録にはメール確認が必要です。現在メール送信が利用できないため、登録は完了できません。
+						</AlertDescription>
+					</Alert>
+				{/if}
 				{#if errorMessage}
 					<Alert variant="destructive">
 						<AlertDescription>{errorMessage}</AlertDescription>
 					</Alert>
 				{/if}
 
-				{#if googleProvider?.ready}
+				{#if !data.magicLinkOnlyEmail && googleProvider?.ready}
 					<Button
 						type="button"
 						variant="outline"
@@ -135,7 +151,7 @@
 					</Button>
 				{/if}
 
-				{#if microsoftProvider?.ready}
+				{#if !data.magicLinkOnlyEmail && microsoftProvider?.ready}
 					<Button
 						type="button"
 						variant="outline"
@@ -153,7 +169,7 @@
 				{/if}
 
 				{#if emailProvider?.ready}
-					{#if googleProvider?.ready || microsoftProvider?.ready}
+					{#if !data.magicLinkOnlyEmail && (googleProvider?.ready || microsoftProvider?.ready)}
 						<div class="relative">
 							<div class="absolute inset-0 flex items-center">
 								<span class="w-full border-t"></span>
@@ -179,8 +195,9 @@
 									id="email"
 									type="email"
 									placeholder="example@email.com"
-									value={email}
+									value={data.magicLinkOnlyEmail ?? email}
 									oninput={(e) => (email = (e.target as HTMLInputElement).value)}
+									disabled={loading || Boolean(data.magicLinkOnlyEmail)}
 									required
 								/>
 							</div>
@@ -191,7 +208,7 @@
 					{/if}
 				{/if}
 
-				{#if !googleProvider?.ready && !microsoftProvider?.ready && !emailProvider?.ready}
+				{#if !data.magicLinkOnlyEmail && !googleProvider?.ready && !microsoftProvider?.ready && !emailProvider?.ready}
 					<p class="text-center text-sm text-gray-500">
 						現在、ログイン方法が設定されていません。<br />
 						管理者に連絡してください。
@@ -201,7 +218,11 @@
 		</Card>
 
 		<p class="mt-4 text-center text-xs text-gray-500">
-			アカウントをお持ちでない場合は、ログイン後に新規登録できます
+			{#if oauthRegistrationReady || emailProvider?.ready}
+				アカウントをお持ちでない場合は、ログイン後に新規登録できます
+			{:else}
+				新規登録にはメール確認が必要です。現在、メール送信は利用できません。
+			{/if}
 		</p>
 	</div>
 </div>

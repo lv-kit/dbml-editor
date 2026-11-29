@@ -1,12 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { user } from '$lib/server/db/schema';
-import { and, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { createOrganizationForOwner } from '$lib/server/services/organization-creation';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const session = locals.session;
-	if (!session?.email) {
+	if (!session?.uid) {
 		const returnTo = encodeURIComponent(url.pathname + url.search);
 		throw redirect(303, `/login?returnTo=${returnTo}`);
 	}
@@ -17,15 +17,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 export const actions: Actions = {
 	default: async ({ request, locals }) => {
 		const session = locals.session;
-		if (!session?.email) {
+		if (!session?.uid) {
 			return fail(401, { name: '', slug: '', error: '認証が必要です' });
 		}
 
-		const normalizedEmail = session.email.trim().toLowerCase();
 		const [currentUser] = await locals.db
 			.select({ id: user.id })
 			.from(user)
-			.where(and(sql`lower(${user.email}) = ${normalizedEmail}`, isNull(user.deletedAt)));
+			.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
 
 		if (!currentUser) {
 			return fail(401, { name: '', slug: '', error: 'ユーザーが見つかりません' });

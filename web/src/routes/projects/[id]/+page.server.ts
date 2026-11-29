@@ -5,7 +5,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const session = locals.session;
-	if (!session?.email) {
+	if (!session?.uid) {
 		throw redirect(303, '/login');
 	}
 
@@ -17,7 +17,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const [currentUser] = await locals.db
 		.select({ id: user.id })
 		.from(user)
-		.where(and(eq(user.email, session.email), isNull(user.deletedAt)));
+		.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
 	if (!currentUser) {
 		throw redirect(303, '/signup');
 	}
@@ -41,7 +41,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 export const actions: Actions = {
 	save: async ({ request, params, locals }) => {
 		const session = locals.session;
-		if (!session?.email) {
+		if (!session?.uid) {
 			return fail(401, { error: '認証が必要です' });
 		}
 
@@ -53,7 +53,7 @@ export const actions: Actions = {
 		const [currentUser] = await locals.db
 			.select({ id: user.id })
 			.from(user)
-			.where(and(eq(user.email, session.email), isNull(user.deletedAt)));
+			.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
 		if (!currentUser) {
 			return fail(401, { error: 'ユーザーが見つかりません' });
 		}

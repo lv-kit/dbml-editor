@@ -1,40 +1,65 @@
 import { redirect } from '@sveltejs/kit';
-import { getFirebaseConfig, getProviderAvailability } from '../../auth';
+import { getProviderAvailability } from '../../auth';
+import { getSafeReturnTo } from '$lib/return-to';
+import { user } from '$lib/server/db/schema';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
-
-function getSafeReturnTo(returnTo: string | null, origin: string, fallback: string): string {
-	if (!returnTo || !returnTo.startsWith('/') || returnTo.startsWith('//')) {
-		return fallback;
-	}
-	try {
-		const resolved = new URL(returnTo, origin);
-		if (resolved.origin !== origin) {
-			return fallback;
-		}
-		return `${resolved.pathname}${resolved.search}${resolved.hash}`;
-	} catch {
-		return fallback;
-	}
-}
 
 export const load: PageServerLoad = async (event) => {
 	const session = event.locals.session;
+	const errors: Record<string, string> = {
+		oauth: 'OAuthログインに失敗しました。もう一度お試しください。',
+		'magic-link': 'ログインリンクが期限切れ、または使用済みです。新しいリンクを送信してください。',
+		INVALID_TOKEN: 'ログインリンクが期限切れ、または使用済みです。新しいリンクを送信してください。',
+		invalid_token: 'ログインリンクが期限切れ、または使用済みです。新しいリンクを送信してください。',
+		link: 'ログイン方法を連携できませんでした。メールリンクでログイン後、再度お試しください。'
+	};
+	const errorCode = event.url.searchParams.get('error');
+	const errorMessage = errorCode
+		? (errors[errorCode] ?? 'ログインに失敗しました。もう一度お試しください。')
+		: undefined;
 
-	// If already authenticated, redirect to appropriate page
-	if (session?.email) {
-		const returnTo = getSafeReturnTo(
-			event.url.searchParams.get('returnTo'),
-			event.url.origin,
-			'/signup'
-		);
-		throw redirect(303, returnTo);
+	let magicLinkOnlyEmail: string | undefined;
+	if (session?.uid && session.email) {
+		const [linkedBusinessUser] = await event.locals.db
+			.select({ id: user.id })
+			.from(user)
+			.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
+		if (!linkedBusinessUser) {
+			const normalizedEmail = session.email.trim().toLowerCase();
+			const [registeredEmail] = await event.locals.db
+				.select({ id: user.id })
+				.from(user)
+				.where(
+					and(
+						sql`lower(trim(${user.email})) = ${normalizedEmail}`,
+						isNull(user.authUserId),
+						isNull(user.deletedAt)
+					)
+				);
+			if (registeredEmail) magicLinkOnlyEmail = session.email;
+		}
+
+		if (!magicLinkOnlyEmail && !errorMessage) {
+			const safeReturnTo = getSafeReturnTo(
+				event.url.searchParams.get('returnTo'),
+				event.url.origin,
+				'/projects'
+			);
+			throw redirect(303, safeReturnTo);
+		}
 	}
 
 	const providers = getProviderAvailability(event);
-	const firebaseConfig = getFirebaseConfig(event);
-
+	const returnTo = getSafeReturnTo(
+		event.url.searchParams.get('returnTo'),
+		event.url.origin,
+		'/signup'
+	);
 	return {
 		providers,
-		firebaseConfig
+		returnTo,
+		magicLinkOnlyEmail,
+		errorMessage
 	};
 };

@@ -2,7 +2,9 @@ import type { Handle } from '@sveltejs/kit';
 import { getTextDirection } from '$lib/paraglide/runtime';
 import { paraglideMiddleware } from '$lib/paraglide/server';
 import { sequence } from '@sveltejs/kit/hooks';
-import { verifySessionCookie, COOKIE_NAME } from '$lib/server/session';
+import { building } from '$app/environment';
+import { svelteKitHandler } from 'better-auth/svelte-kit';
+import { createAuth } from '$lib/server/auth';
 import { createDb } from '$lib/server/db';
 
 const handleDatabase: Handle = ({ event, resolve }) => {
@@ -25,15 +27,37 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 		});
 	});
 
-const handleSession: Handle = async ({ event, resolve }) => {
-	const sessionCookie = event.cookies.get(COOKIE_NAME);
-	if (sessionCookie) {
-		const session = await verifySessionCookie(sessionCookie);
-		event.locals.session = session;
-	} else {
+const handleAuth: Handle = async ({ event, resolve }) => {
+	if (building) return resolve(event);
+
+	let auth: ReturnType<typeof createAuth>;
+	try {
+		auth = createAuth(event);
+	} catch (error) {
+		// Without BETTER_AUTH_SECRET / BETTER_AUTH_URL the app stays reachable as signed out,
+		// so the login page can explain that no sign-in method is configured.
+		console.error('Better Auth is not configured', error);
 		event.locals.session = null;
+		return resolve(event);
 	}
-	return resolve(event);
+
+	let session: Awaited<ReturnType<typeof auth.api.getSession>> = null;
+	try {
+		session = await auth.api.getSession({ headers: event.request.headers });
+	} catch (error) {
+		console.error('Failed to resolve the Better Auth session', error);
+	}
+	event.locals.session = session
+		? {
+				uid: session.user.id,
+				email: session.user.email,
+				name: session.user.name,
+				emailVerified: session.user.emailVerified,
+				sessionEpoch: session.session.sessionEpoch
+			}
+		: null;
+
+	return svelteKitHandler({ auth, event, resolve, building });
 };
 
-export const handle: Handle = sequence(handleDatabase, handleSession, handleParaglide);
+export const handle: Handle = sequence(handleDatabase, handleAuth, handleParaglide);

@@ -4,10 +4,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '$lib/server/db';
-import { organization, user } from '$lib/server/db/schema';
+import { authUser, organization, user } from '$lib/server/db/schema';
 import { createOrganizationForOwner } from './organization-creation';
 import { isDuplicateUserEmailError } from './duplicate-user-email-error';
-import { createOrganizationRepository } from './organization';
+import { addOrganizationAdmin, createOrganizationRepository } from './organization';
 import { actions } from '../../../routes/organizations/new/+page.server';
 import { actions as memberActions } from '../../../routes/organizations/[slug]/members/+page.server';
 import { load as organizationsLoad } from '../../../routes/organizations/+page.server';
@@ -18,6 +18,7 @@ describe('createOrganizationForOwner with local D1', () => {
 	let binding: D1Database;
 	let dispose: (() => Promise<void>) | undefined;
 	let db: DbClient;
+	let adminFixtureSequence = 0;
 
 	beforeAll(async () => {
 		const platform = await getPlatformProxy<{ DB: D1Database }>({
@@ -29,12 +30,19 @@ describe('createOrganizationForOwner with local D1', () => {
 		dispose = platform.dispose;
 		db = createDb(binding);
 
-		const migration = await readFile(
-			new URL('../../../../migrations/0000_cute_xavin.sql', import.meta.url),
-			'utf8'
-		);
-		for (const statement of migration.split('--> statement-breakpoint')) {
-			if (statement.trim()) await binding.prepare(statement).run();
+		for (const migrationFile of [
+			'0000_cute_xavin.sql',
+			'0001_exotic_the_watchers.sql',
+			'0002_real_blue_blade.sql',
+			'0003_common_sugar_man.sql'
+		]) {
+			const migration = await readFile(
+				new URL(`../../../../migrations/${migrationFile}`, import.meta.url),
+				'utf8'
+			);
+			for (const statement of migration.split('--> statement-breakpoint')) {
+				if (statement.trim()) await binding.prepare(statement).run();
+			}
 		}
 	});
 
@@ -66,6 +74,174 @@ describe('createOrganizationForOwner with local D1', () => {
 		expect(savedOrganization?.createdAt).toBeInstanceOf(Date);
 		expect(savedUser?.organizationId).toBe(organizationId);
 		expect(savedUser?.role).toBe('owner');
+	});
+
+	it('rejects admin promotion of an unlinked member in D1', async () => {
+		adminFixtureSequence += 1;
+		const [createdOrganization] = await db
+			.insert(organization)
+			.values({ name: 'Admin guard organization', slug: `admin-guard-${adminFixtureSequence}` })
+			.returning({ id: organization.id });
+		await db.insert(user).values({
+			name: 'Organization owner',
+			email: `admin-guard-owner-${adminFixtureSequence}@example.test`,
+			userType: 'corporate',
+			role: 'owner',
+			organizationId: createdOrganization.id
+		});
+		const targetEmail = `admin-guard-target-${adminFixtureSequence}@example.test`;
+		await db.insert(authUser).values({
+			id: `admin-guard-auth-${adminFixtureSequence}`,
+			name: 'Unverified OAuth user',
+			email: targetEmail,
+			emailVerified: false,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
+		const [target] = await db
+			.insert(user)
+			.values({
+				name: 'Unlinked member',
+				email: targetEmail,
+				userType: 'corporate',
+				role: 'member',
+				organizationId: null,
+				authUserId: null
+			})
+			.returning({ id: user.id });
+		const [owner] = await db
+			.select({ id: user.id })
+			.from(user)
+			.where(eq(user.email, `admin-guard-owner-${adminFixtureSequence}@example.test`));
+
+		const result = await addOrganizationAdmin(createOrganizationRepository(db), {
+			organizationId: createdOrganization.id,
+			requestingUserId: owner.id,
+			targetUserEmail: targetEmail
+		});
+
+		expect(result.success).toBe(false);
+		const [savedTarget] = await db.select().from(user).where(eq(user.id, target.id));
+		expect(savedTarget).toMatchObject({
+			role: 'member',
+			organizationId: null,
+			authUserId: null
+		});
+	});
+
+	it('promotes a member after a verified Better Auth ID is linked', async () => {
+		adminFixtureSequence += 1;
+		const [createdOrganization] = await db
+			.insert(organization)
+			.values({
+				name: 'Verified admin organization',
+				slug: `verified-admin-${adminFixtureSequence}`
+			})
+			.returning({ id: organization.id });
+		const ownerEmail = `verified-admin-owner-${adminFixtureSequence}@example.test`;
+		const targetEmail = `verified-admin-target-${adminFixtureSequence}@example.test`;
+		const authUserId = `verified-admin-auth-${adminFixtureSequence}`;
+		await db.insert(user).values({
+			name: 'Organization owner',
+			email: ownerEmail,
+			userType: 'corporate',
+			role: 'owner',
+			organizationId: createdOrganization.id
+		});
+		await db.insert(authUser).values({
+			id: authUserId,
+			name: 'Verified member',
+			email: targetEmail,
+			emailVerified: true,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
+		const [target] = await db
+			.insert(user)
+			.values({
+				name: 'Verified member',
+				email: targetEmail,
+				userType: 'corporate',
+				role: 'member',
+				organizationId: null,
+				authUserId
+			})
+			.returning({ id: user.id });
+		const [owner] = await db.select({ id: user.id }).from(user).where(eq(user.email, ownerEmail));
+
+		const result = await addOrganizationAdmin(createOrganizationRepository(db), {
+			organizationId: createdOrganization.id,
+			requestingUserId: owner.id,
+			targetUserEmail: targetEmail
+		});
+
+		expect(result).toEqual({ success: true });
+		const [savedTarget] = await db.select().from(user).where(eq(user.id, target.id));
+		expect(savedTarget).toMatchObject({
+			role: 'admin',
+			organizationId: createdOrganization.id,
+			authUserId
+		});
+	});
+
+	it('keeps a verification-state race from assigning admin privileges in D1', async () => {
+		adminFixtureSequence += 1;
+		const [createdOrganization] = await db
+			.insert(organization)
+			.values({ name: 'Raced admin organization', slug: `raced-admin-${adminFixtureSequence}` })
+			.returning({ id: organization.id });
+		const ownerEmail = `raced-admin-owner-${adminFixtureSequence}@example.test`;
+		const targetEmail = `raced-admin-target-${adminFixtureSequence}@example.test`;
+		const authUserId = `raced-admin-auth-${adminFixtureSequence}`;
+		await db.insert(user).values({
+			name: 'Organization owner',
+			email: ownerEmail,
+			userType: 'corporate',
+			role: 'owner',
+			organizationId: createdOrganization.id
+		});
+		await db.insert(authUser).values({
+			id: authUserId,
+			name: 'Verified member',
+			email: targetEmail,
+			emailVerified: true,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
+		const [target] = await db
+			.insert(user)
+			.values({
+				name: 'Verified member',
+				email: targetEmail,
+				userType: 'corporate',
+				role: 'member',
+				organizationId: null,
+				authUserId
+			})
+			.returning({ id: user.id });
+		const [owner] = await db.select({ id: user.id }).from(user).where(eq(user.email, ownerEmail));
+		const repository = createOrganizationRepository(db);
+		const originalFindUserByEmail = repository.findUserByEmail.bind(repository);
+		repository.findUserByEmail = async (email) => {
+			const targetUser = await originalFindUserByEmail(email);
+			if (!targetUser) return targetUser;
+			await db.update(authUser).set({ emailVerified: false }).where(eq(authUser.id, authUserId));
+			return targetUser;
+		};
+
+		const result = await addOrganizationAdmin(repository, {
+			organizationId: createdOrganization.id,
+			requestingUserId: owner.id,
+			targetUserEmail: targetEmail
+		});
+
+		expect(result.success).toBe(false);
+		const [savedTarget] = await db.select().from(user).where(eq(user.id, target.id));
+		expect(savedTarget).toMatchObject({
+			role: 'member',
+			organizationId: null,
+			authUserId
+		});
 	});
 
 	it('preserves the requesting user when another organization owns the requested slug', async () => {
@@ -172,8 +348,18 @@ describe('createOrganizationForOwner with local D1', () => {
 				organizationId: existingOrganization.id
 			})
 			.returning({ id: user.id });
+		const ownerAuthId = 'unicode-owner-auth';
+		await db.insert(authUser).values({
+			id: ownerAuthId,
+			name: 'Unicode owner',
+			email: 'älice@example.test',
+			emailVerified: true,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
+		await db.update(user).set({ authUserId: ownerAuthId }).where(eq(user.id, owner.id));
 		const uppercaseSession = {
-			uid: String(owner.id),
+			uid: ownerAuthId,
 			email: 'ÄLICE@EXAMPLE.TEST'
 		};
 
@@ -198,6 +384,14 @@ describe('createOrganizationForOwner with local D1', () => {
 		const accountForm = new FormData();
 		accountForm.set('name', 'Unicode account');
 		accountForm.set('userType', 'personal');
+		await db.insert(authUser).values({
+			id: 'unicode-signup',
+			name: 'Unicode account',
+			email: 'Éva@EXAMPLE.TEST',
+			emailVerified: true,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
 		// The action only reads request, locals, and cookies from this event stub.
 		const accountResult = signupAccountActions.default({
 			request: new Request('https://example.test/signup/account', {
@@ -205,7 +399,7 @@ describe('createOrganizationForOwner with local D1', () => {
 				body: accountForm
 			}),
 			locals: {
-				session: { uid: 'unicode-signup', email: 'Éva@EXAMPLE.TEST' },
+				session: { uid: 'unicode-signup', email: 'Éva@EXAMPLE.TEST', emailVerified: true },
 				db
 			},
 			cookies: {
@@ -216,6 +410,7 @@ describe('createOrganizationForOwner with local D1', () => {
 		await expect(accountResult).rejects.toMatchObject({ status: 303 });
 		const [createdAccount] = await db.select().from(user).where(eq(user.email, 'éva@example.test'));
 		expect(createdAccount?.email).toBe('éva@example.test');
+		expect(createdAccount?.authUserId).toBe('unicode-signup');
 
 		const organizationForm = new FormData();
 		organizationForm.set('name', 'Created Unicode organization');
@@ -282,6 +477,13 @@ describe('createOrganizationForOwner with local D1', () => {
 			for (const statement of migrationWithFailureConstraint.split('--> statement-breakpoint')) {
 				if (statement.trim()) await failurePlatform.env.DB.prepare(statement).run();
 			}
+			const authMigration = await readFile(
+				new URL('../../../../migrations/0001_exotic_the_watchers.sql', import.meta.url),
+				'utf8'
+			);
+			for (const statement of authMigration.split('--> statement-breakpoint')) {
+				if (statement.trim()) await failurePlatform.env.DB.prepare(statement).run();
+			}
 
 			const [createdUser] = await failureDb
 				.insert(user)
@@ -311,7 +513,7 @@ describe('createOrganizationForOwner with local D1', () => {
 		} finally {
 			await failurePlatform.dispose();
 		}
-	});
+	}, 15000);
 
 	it('enforces unique emails and organization slugs', async () => {
 		await db.insert(organization).values({ name: 'Unique', slug: 'unique-slug' });
@@ -344,6 +546,16 @@ describe('createOrganizationForOwner with local D1', () => {
 				organizationId: createdOrganization.id
 			})
 			.returning({ id: user.id });
+		const ownerAuthId = 'member-action-owner-auth';
+		await db.insert(authUser).values({
+			id: ownerAuthId,
+			name: 'Member action owner',
+			email: 'member-action-owner@example.com',
+			emailVerified: true,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
+		await db.update(user).set({ authUserId: ownerAuthId }).where(eq(user.id, owner.id));
 		await db.insert(user).values({
 			name: 'Deleted member',
 			email: 'deleted-member@example.com',
@@ -365,7 +577,7 @@ describe('createOrganizationForOwner with local D1', () => {
 			),
 			params: { slug: 'member-action-organization' },
 			locals: {
-				session: { uid: String(owner.id), email: 'member-action-owner@example.com' },
+				session: { uid: ownerAuthId, email: 'member-action-owner@example.com' },
 				db
 			}
 		} as Parameters<typeof memberActions.add>[0]);

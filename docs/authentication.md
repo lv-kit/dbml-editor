@@ -1,96 +1,64 @@
 # 認証とサインアップ
 
-対象は `web/` のみ。`dbml-studio/` に認証はない。
+対象は `web/` のみ。`dbml-studio/` に認証はない。認証基盤は Better Auth、認証データは Cloudflare D1 に保存する。
 
-## 方式
+## ログイン方式
 
-1. ブラウザで **Firebase Authentication** によりサインインし、ID トークンを取得する
-2. ID トークンを `POST /api/session` へ送る
-3. サーバが Firebase の公開鍵で ID トークンを検証し、**自前のセッション JWT** を発行して `session` Cookie に格納する
-4. 以降のリクエストは `hooks.server.ts` がこの Cookie を検証し `locals.session` を設定する
+| ID          | 表示名    | 実装                   | ログイン有効条件                                              | 新規登録有効条件                     |
+| ----------- | --------- | ---------------------- | ------------------------------------------------------------- | ------------------------------------ |
+| `google`    | Google    | Better Auth OAuth      | `GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` が設定済み       | OAuth設定と Email Service が設定済み |
+| `microsoft` | Microsoft | Better Auth OAuth      | `MICROSOFT_CLIENT_ID` と `MICROSOFT_CLIENT_SECRET` が設定済み | OAuth設定と Email Service が設定済み |
+| `email`     | Email     | Better Auth magic link | `EMAIL` binding と `AUTH_EMAIL_FROM` が設定済み               | 同左                                 |
 
-Firebase Admin SDK は使わず、JWKS による検証のみを行う（Workers 実行環境のため）。
+ログイン画面はログイン可能な方式だけを表示する。OAuth は既存ユーザーのログイン用にメール送信未設定でも利用できるが、新規登録にはメール所有確認が必要なため、メール送信未設定なら新規登録は完了できない。認証 API は `/api/auth/*`。
 
-## ログインプロバイダ
+メールリンクは Cloudflare Email Service の `EMAIL.send()` から送信する。メールアドレスの所有を検証するため、magic link は一度限りで有効期限付きとする。Google と Microsoft の profile は、プロバイダーが返す `email_verified` にかかわらず未確認として扱う。OAuth の email 一致や `emailVerified` だけでは業務ユーザーを紐付けない。
 
-| ID | 表示名 | 実装 | 有効条件 |
-|---|---|---|---|
-| `google` | Google | `signInWithPopup` + `GoogleAuthProvider` | `FIREBASE_API_KEY` があり、`FIREBASE_GOOGLE_ENABLED !== 'false'` |
-| `microsoft` | Microsoft | `signInWithPopup` + `OAuthProvider('microsoft.com')` | `FIREBASE_API_KEY` があり、`FIREBASE_MICROSOFT_ENABLED === 'true'`（明示的オプトイン） |
-| `email` | Email | `sendSignInLinkToEmail` → メールリンク | `FIREBASE_API_KEY` があり、`FIREBASE_EMAIL_ENABLED !== 'false'` |
+メール所有確認前は業務アカウントを作成できない。OAuth で登録を開始した user は、`/signup` からそのメール宛ての magic link を要求し、確認後に登録を続ける。未リンク業務メンバーと同じ email の OAuth session には登録メール宛ての magic link を案内する。
 
-判定は `web/src/auth.ts` の `getProviderAvailability()`。有効なプロバイダが1つもない場合、ログイン画面は「現在、ログイン方法が設定されていません。管理者に連絡してください。」と表示する。
+メール確認時に Better Auth が未確認 user の OAuth account と session を削除する。確認済みsessionから `/login/email-callback` で Google または Microsoft のアカウントを明示的に連携できる。Google / Microsoft のemail一致による暗黙連携は無効で、providerを連携するには現在の確認済みsessionが必要である。
 
-Firebase クライアント設定（`apiKey` / `authDomain` / `projectId` / `appId`）はサーバのロード関数から `firebaseConfig` として渡す。未設定の値は空文字になる。
+認証失敗のcallbackは `/login` に遷移する。期限切れ・使用済みリンク、OAuth失敗、連携失敗は、エラーコードを表示せず固定メッセージで案内する。
 
-## メールリンクサインイン
+## セッションと業務ユーザー
 
-- 送信時のリダイレクト先は `${window.location.origin}/login/email-callback`、`handleCodeInApp: true`
-- 送信したメールアドレスは `localStorage` の `emailForSignIn` に保持する
-- `/login/email-callback` でリンクを検証してサインインを完了し、成功後 `localStorage` から削除する
-- **別デバイス・別ブラウザでリンクを開いた場合**（`emailForSignIn` が無い）はメールアドレス入力フォームを表示し、入力値でサインインを完了させる
-- リンクが無効な場合は「無効なリンクです。再度ログインを試みてください。」を表示し、ログイン画面へのリンクを出す
-- 完了後は `/signup` へ遷移する
+Better Auth が発行する HTTP-only Cookie を `hooks.server.ts` で検証し、Better Auth user と session を `locals` に設定する。`BETTER_AUTH_SECRET` または `BETTER_AUTH_URL` が未設定の場合と、session の取得に失敗した場合は未ログインとして扱う。認可は業務 `user.auth_user_id` と Better Auth user ID の一致で判定する。メールアドレスだけで業務データへのアクセスを許可しない。
 
-## ID トークン検証（`src/lib/server/firebase-auth.ts`）
+組織メンバー管理で追加された業務ユーザーは、認証 user ID が未設定のまま `member` として作成する。登録メールアドレスに送信した magic link の検証が成功した場合だけ、未リンクの業務ユーザーと Better Auth user を初回のみ原子的に紐付ける。OAuth ログイン、検証状態だけの確認、別アカウント、既にリンク済みの行、削除済みの行からは紐付けない。管理者・オーナー権限はメール確認後に付与する。紐付け後の認可は Better Auth user ID のみで行う。
 
-- JWKS: `https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`（初回取得後キャッシュ）
-- `issuer`: `https://securetoken.google.com/{FIREBASE_PROJECT_ID}`
-- `audience`: `FIREBASE_PROJECT_ID`
-- `FIREBASE_PROJECT_ID` 未設定なら例外
-- `email` クレームが無い場合は拒否（`Token does not contain email`）
-- **email は `trim().toLowerCase()` で正規化** して返す
-- プロバイダは `firebase.sign_in_provider` から取得する
-- `uid` は `sub` クレーム
+magic link の検証が成功すると、そのメールアドレスの Better Auth user の `session_epoch` を 1 増やし、同じ世代だった OAuth account も新しい世代へ更新する。同時に古い世代の session を削除するため、他の端末の session は以後のリクエストで未ログインとして扱われる。削除前に読み込まれた古い世代の session も認証 API で無効と判定され、`/get-session` は Cookie を削除して `null` を返す。OAuth callback と provider 連携は、開始時の session と同じ世代の account でなければ account の作成・更新や session の発行を行わない。同じメールアドレスに対する magic link 検証・OAuth account 作成・session 発行は `auth_email_lock` で直列化し、処理中の重複リクエストは拒否する。
 
-## セッション（`src/lib/server/session.ts`）
-
-| 項目 | 値 |
-|---|---|
-| Cookie 名 | `session` |
-| 署名 | HS256、鍵は `AUTH_SECRET`（未設定なら例外） |
-| 有効期間 | 7日（`60 * 60 * 24 * 7` 秒） |
-| ペイロード | `uid`, `email`, `name?`, `provider?` |
-| Cookie 属性 | `path=/`, `httpOnly`, `secure`, `sameSite=lax`, `maxAge=7日` |
-
-検証に失敗した場合は例外を投げず `null` を返し、未認証として扱う。
-
-## `/api/session` エンドポイント
-
-| メソッド | 入力 | 正常時 | 異常時 |
-|---|---|---|---|
-| `POST` | JSON `{ idToken: string }` | `{ ok: true }` + `session` Cookie 設定 | JSON 不正: `400 Invalid request body` / `idToken` 欠落・非文字列: `400 idToken is required` / 検証失敗: `401 Invalid or expired token` |
-| `DELETE` | — | `{ ok: true }` + Cookie 削除 | — |
+新しい業務ユーザーの登録では、emailVerified が true の Better Auth session だけを受け入れ、認証済み user ID を業務ユーザー行へ直接保存する。未確認のOAuth sessionでは組織作成や業務アカウント登録を行えない。
 
 ## 画面遷移と認可（web/）
 
-| ルート | 未認証 | 認証済み・ユーザー未登録 | 認証済み・ユーザー登録済み |
-|---|---|---|---|
-| `/` | → `/login` | → `/signup` | → `/projects` |
-| `/login` | ログイン画面 | → `returnTo`（既定 `/signup`） | → `returnTo`（既定 `/signup`） |
-| `/signup` | → `/login?returnTo=/signup` | 利用形態選択を表示 | → `/projects` |
-| `/signup/organization` | → `/login?returnTo=<現在パス>` | 組織情報入力 | 同左 |
-| `/signup/account` | → `/login?returnTo=<現在パス>` | アカウント情報入力 | 登録済み判定で → `/projects` |
-| `/projects`, `/projects/[id]` | → `/login` | → `/signup` | 表示 |
-| `/organizations`, `/organizations/new` | → `/login?returnTo=<現在パス>` | → `/signup`（一覧のみ） | 表示 |
+| ルート                                 | 未認証                         | 業務ユーザー未リンク                                    | 業務ユーザー登録済み             |
+| -------------------------------------- | ------------------------------ | ------------------------------------------------------- | -------------------------------- |
+| `/`                                    | → `/login`                     | → `/signup`                                             | → `/projects`                    |
+| `/login`                               | ログイン画面                   | → `returnTo`（既定 `/projects`）                        | → `returnTo`（既定 `/projects`） |
+| `/signup`                              | → `/login?returnTo=/signup`    | emailVerified=falseなら確認リンク、trueなら利用形態選択 | → `/projects`                    |
+| `/signup/organization`                 | → `/login?returnTo=<現在パス>` | email確認後に組織情報入力                               | 同左                             |
+| `/signup/account`                      | → `/login?returnTo=<現在パス>` | email確認後にアカウント情報入力                         | → `/projects`                    |
+| `/projects`, `/projects/[id]`          | → `/login`                     | → `/signup`                                             | 表示                             |
+| `/organizations`, `/organizations/new` | → `/login?returnTo=<現在パス>` | → `/signup`（一覧のみ）                                 | 表示                             |
 
-「ユーザー登録済み」の判定は、セッションの email に一致し `deleted_at IS NULL` の `user` 行が存在すること。
+業務ユーザー未登録の判定は、`auth_user_id` が Better Auth user ID に一致する有効な `user` 行がないこと。
 
 ### returnTo のオープンリダイレクト対策
 
-`/login` の `returnTo` は `getSafeReturnTo()` で検証する。次のいずれかに該当する場合はフォールバック（`/signup`）を使う。
+ログイン済みで `/login` を開いた場合でも、次のときは遷移せずログイン画面を表示する。
 
-- `null` または `/` で始まらない
-- `//` で始まる（プロトコル相対 URL）
-- 解決後のオリジンがリクエストのオリジンと異なる
-- URL としてパースできない
+- `error` パラメータがある（認証失敗の案内を表示する）
+- session の email が未リンクの業務ユーザーと一致する（登録メール宛ての magic link を案内する）
 
-通過した場合も `pathname + search + hash` のみを使う。
+`/login` の `returnTo` は `/` で始まり `//` で始まらない相対パスだけを許可する。空、不正、プロトコル相対 URL、外部オリジンの場合、ログイン済みの遷移では `/projects`、ログイン画面からのログイン後の遷移先では `/signup` を使う。使用時は `pathname + search + hash` のみを使う。
 
 ## サインアップフロー
 
 ```
-/signup（利用形態の選択）
+/signup（メール所有確認。emailVerified=falseの場合は確認リンクを送信）
+↓ 確認済みsession
+利用形態の選択
 ├── 個人利用 → /signup/account?userType=personal
 └── 法人利用 → /signup/organization → /signup/account?userType=corporate&organizationId=<id>
                                     → /projects
@@ -99,27 +67,21 @@ Firebase クライアント設定（`apiKey` / `authDomain` / `projectId` / `app
 ### `/signup/organization`（法人の組織作成）
 
 - 入力: 組織名 `name`、スラッグ `slug`
-- 検証: `name` 必須（trim 後非空）、`slug` 必須、`slug` は `/^[a-z0-9-]+$/`（半角英数字とハイフンのみ）
-- エラーメッセージ: `組織名を入力してください` / `スラッグを入力してください` / `スラッグは半角英数字とハイフンのみ使用できます` / `組織の作成に失敗しました`(500)
-- 成功時は `organization` を作成し、`/signup/account?userType=corporate&organizationId=<id>` へ
+- 検証: `name` 必須（trim 後非空）、`slug` 必須、`slug` は `/^[a-z0-9-]+$/`
+- 成功時は組織を作成し、`/signup/account?userType=corporate&organizationId=<id>` へ遷移する
 
-### `/signup/account`（ユーザー登録）
+### `/signup/account`（業務ユーザー登録）
 
-- 入力: 名前 `name`（フォーム）、`userType`・`organizationId`（hidden）
-- **email はフォームからではなくセッションの値を正規化して使う**（画面上は読み取り専用で表示）
-- 検証:
-  - 未認証: `401 認証が必要です。再度ログインしてください。`
-  - `name` 必須: `名前を入力してください`
-  - `organizationId` は正の整数のみ: `無効な組織IDです`
-  - 指定組織が存在しない: `指定された組織が見つかりません`
-- ロール決定:
-  - `organizationId` なし（個人）→ `member`（スキーマ既定値）
-  - `organizationId` あり → その組織に `role='owner'` の生存ユーザーが既に居れば `member`、居なければ `owner`
-- `authProvider` はセッションの `provider`（無ければ `'unknown'`）、`authProviderId` はセッションの `uid`
-- 既に同 email のユーザーが存在する場合は作成せず `/projects` へ
-- 作成失敗時は `500 アカウントの作成に失敗しました`
-- 成功時は `/projects` へ
+- 入力: 名前 `name`、`userType`、`organizationId`
+- email は認証セッションの値を正規化して使い、フォーム値は使わない
+- Better Auth user ID を `auth_user_id` に保存する
+- emailVerified が true のBetter Auth sessionを必須とする
+- 組織に有効な owner がいなければ最初の登録者を `owner`、以降は `member` にする
+- 個人ユーザーは `member` にする
+- 登録済み判定は Better Auth user ID の一致で行う
+
+組織の管理者・オーナー権限は、メール確認が完了して業務ユーザーが Better Auth user ID に紐付いた後にだけ設定できる。確認前の招待行は `member` 権限で保持する。
 
 ## ログアウト
 
-`DELETE /api/session` で Cookie を削除する。専用のログアウト UI は現状用意していない（[known-gaps.md](known-gaps.md)）。
+Better Auth の `/api/auth/sign-out` API でセッションを失効させる。

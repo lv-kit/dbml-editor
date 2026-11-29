@@ -8,6 +8,27 @@
 			"when": 1795917837912,
 			"tag": "0000_cute_xavin",
 			"breakpoints": true
+		},
+		{
+			"idx": 1,
+			"version": "6",
+			"when": 1795934308100,
+			"tag": "0001_exotic_the_watchers",
+			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "6",
+			"when": 1795945641629,
+			"tag": "0002_real_blue_blade",
+			"breakpoints": true
+		},
+		{
+			"idx": 3,
+			"version": "6",
+			"when": 1795948379124,
+			"tag": "0003_common_sugar_man",
+			"breakpoints": true
 		}
 	]
 }

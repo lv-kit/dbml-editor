@@ -8,6 +8,12 @@
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
+	"send_email": [
+		{
+			"name": "EMAIL",
+			"allowed_sender_addresses": ["auth@example.com"]
+		}
+	],
 	"d1_databases": [
 		{
 			"binding": "DB",

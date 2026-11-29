@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { organization, user } from '$lib/server/db/schema';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import {
 	createOrganizationRepository,
 	addOrganizationAdmin,
@@ -10,14 +10,13 @@ import type { Actions, PageServerLoad } from './$types';
 
 async function getCurrentUser(event: { locals: App.Locals }) {
 	const session = event.locals.session;
-	if (!session?.email) {
+	if (!session?.uid) {
 		return undefined;
 	}
-	const normalizedEmail = session.email.trim().toLowerCase();
 	const [currentUser] = await event.locals.db
 		.select({ id: user.id, role: user.role, organizationId: user.organizationId })
 		.from(user)
-		.where(and(sql`lower(${user.email}) = ${normalizedEmail}`, isNull(user.deletedAt)));
+		.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
 	return currentUser;
 }
 

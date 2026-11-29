@@ -9,7 +9,7 @@
 | フレームワーク | SvelteKit 2 / Svelte 5（runes 強制: `svelte.config.js` の `dynamicCompileOptions`） |
 | 実行環境 | Cloudflare Workers（`@sveltejs/adapter-cloudflare`、`wrangler.jsonc`） |
 | DB | Cloudflare D1（SQLite）+ Drizzle ORM |
-| 認証 | Firebase Authentication（クライアント SDK）+ 自前セッション JWT（`jose`） |
+| 認証 | Better Auth（D1 セッション、Google / Microsoft OAuth、magic link） |
 | UI | Tailwind CSS 4 + shadcn（`components.json`）、`bits-ui`、`tailwind-variants` |
 | エディタ | CodeMirror 6 |
 | DBML | `@dbml/core` |
@@ -36,7 +36,7 @@
 |---|---|---|
 | ルート/UI | `src/routes/**/+page.svelte`, `src/lib/components/` | 表示・入力のみ |
 | サーバロード/アクション | `+page.server.ts` / `+server.ts` | 認可判定・データ取得・変換 |
-| サーバ専用 | `src/lib/server/**` | DB クライアント、Firebase ID トークン検証、セッション、組織サービス |
+| サーバ専用 | `src/lib/server/**` | DB クライアント、Better Auth、組織サービス |
 | 純粋ドメイン | `src/lib/*.ts` | `dbml-validator` / `members` / `file-system` / `keyboard` |
 
 - 認可判定と DB アクセスはすべてサーバ側。クライアントコードは `$lib/server/**` を import しない
@@ -47,11 +47,11 @@
 
 1. `src/hooks.ts` の `reroute` が Paraglide の `deLocalizeUrl` でロケール接頭辞を除去
 2. `src/hooks.server.ts` の `handleDatabase` がリクエストの D1 binding から Drizzle client を作成し、`event.locals.db` を設定
-3. 続く `handleSession` が `session` Cookie を検証して `event.locals.session` を設定（不正・不在なら `null`）
+3. 続く `handleAuth` が Better Auth でセッション Cookie を検証して `event.locals.session` を設定し、Better Auth API のリクエストを処理する（不正・不在なら `null`）
 4. `handleParaglide` がロケールを解決し、`%paraglide.lang%` / `%paraglide.dir%` を HTML へ差し込む
 5. 各 `+page.server.ts` が `locals.session` を起点に認証・認可を判定し、`locals.db` でデータを取得・更新
 
-`App.Locals.session` の型は `SessionPayload`（`src/app.d.ts`）。
+`App.Locals.session` は Better Auth user ID、email、name、emailVerified を含む（`src/app.d.ts`）。業務認可には Better Auth user ID のみを使う。
 
 ## 環境変数の参照方法
 

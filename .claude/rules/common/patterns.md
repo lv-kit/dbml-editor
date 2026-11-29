@@ -13,7 +13,7 @@ paths:
 
 | アプリ | 種別 | 実行環境 |
 |---|---|---|
-| `web/` | SvelteKit Web | Cloudflare Workers（wrangler）+ Drizzle + Firebase Auth |
+| `web/` | SvelteKit Web | Cloudflare Workers（wrangler）+ D1 + Drizzle + Better Auth |
 | `dbml-studio/` | SvelteKit + Tauri | デスクトップ（Tauri src-tauri） |
 
 - 共有モジュールの境界規則は `AGENTS.md`「プロジェクト境界」に従う
@@ -24,7 +24,7 @@ paths:
 |---|---|---|---|
 | ルート/UI | `src/routes/**/+page.svelte`, `src/lib/components/` | 表示・入力 | 認可判定・DB直アクセス |
 | サーバロード/アクション | `+page.server.ts` / `+server.ts` | 認可・データ取得・変換 | 表示ロジック混在 |
-| サーバ専用 | `src/lib/server/**`（db, services, session, firebase-auth） | DB・秘密情報・セッション | クライアントから import |
+| サーバ専用 | `src/lib/server/**`（db, services, session, auth） | DB・秘密情報・セッション | クライアントから import |
 | 純粋ドメイン | `src/lib/*.ts`（dbml-validator, members, file-system 等） | 依存の少ない純粋ロジック | 副作用の埋め込み |
 
 ## DB（Drizzle）
