@@ -7,9 +7,9 @@
 			variant: {
 				default: 'bg-background text-foreground',
 				destructive:
-					'border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive',
-				success:
-					'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/30 dark:text-green-400'
+					'border-destructive/30 bg-destructive/8 text-destructive [&>svg]:text-destructive',
+				success: 'border-success/30 bg-success/8 text-success [&>svg]:text-success',
+				warning: 'border-warning/35 bg-warning/10 text-foreground [&>svg]:text-warning'
 			}
 		},
 		defaultVariants: {
@@ -33,10 +33,6 @@
 	}: HTMLAttributes<HTMLDivElement> & { variant?: AlertVariant; children?: Snippet } = $props();
 </script>
 
-<div
-	class={cn(alertVariants({ variant }), className)}
-	role="alert"
-	{...restProps}
->
+<div class={cn(alertVariants({ variant }), className)} role="alert" {...restProps}>
 	{@render children?.()}
 </div>

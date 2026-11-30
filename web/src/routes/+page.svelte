@@ -1,3 +1,3 @@
-<div class="flex h-screen flex-col items-center justify-center bg-gray-50">
-	<p class="text-gray-500">リダイレクト中...</p>
+<div class="flex h-screen items-center justify-center bg-background">
+	<p class="text-sm text-muted-foreground" role="status">リダイレクト中…</p>
 </div>

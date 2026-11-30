@@ -6,6 +6,30 @@
 
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 
+		<script>
+			// Apply the saved theme before the first paint to avoid a flash of the wrong theme.
+			(function () {
+				try {
+					var stored = localStorage.getItem('themePreference');
+					var legacy = localStorage.getItem('darkMode');
+					var preference =
+						['light', 'dark', 'system'].indexOf(stored) >= 0
+							? stored
+							: legacy === 'true'
+								? 'dark'
+								: legacy === 'false'
+									? 'light'
+									: 'system';
+					var dark =
+						preference === 'system'
+							? window.matchMedia('(prefers-color-scheme: dark)').matches
+							: preference === 'dark';
+					document.documentElement.classList.toggle('dark', dark);
+				} catch (error) {
+					// Storage can be unavailable; the layout applies the system theme after hydration.
+				}
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 

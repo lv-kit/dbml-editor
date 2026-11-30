@@ -5,6 +5,8 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { Alert, AlertDescription } from '$lib/components/ui/alert';
+	import AuthShell from '$lib/components/AuthShell.svelte';
+	import { ArrowLeft, Check } from '@lucide/svelte';
 
 	let { data, form } = $props();
 
@@ -17,77 +19,93 @@
 	let isCorporate = $derived(data.userType === 'corporate');
 </script>
 
-<div class="flex min-h-screen flex-col items-center justify-center bg-gray-50">
-	<div class="w-full max-w-md">
-		<div class="mb-6">
-			{#if isCorporate}
-				<a href="/signup/organization" class="text-sm text-gray-500 hover:text-gray-700"
-					>← 法人情報の入力に戻る</a
+<AuthShell title="アカウント情報の入力" description="アカウント情報を入力してください">
+	{#if isCorporate}
+		<ol aria-label="登録ステップ" class="mb-6 flex items-center justify-center gap-2 text-xs">
+			<li class="flex items-center gap-2">
+				<span
+					class="inline-flex size-6 items-center justify-center rounded-full bg-success text-xs font-medium text-background"
+					><Check class="size-3.5" aria-hidden="true" /></span
 				>
-			{:else}
-				<a href="/signup" class="text-sm text-gray-500 hover:text-gray-700"
-					>← 利用形態の選択に戻る</a
+				<span class="text-muted-foreground"
+					>法人情報
+					<span class="sr-only">（完了）</span>
+				</span>
+				<span aria-hidden="true" class="h-px w-8 bg-border"></span>
+			</li>
+			<li class="flex items-center gap-2" aria-current="step">
+				<span
+					class="inline-flex size-6 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground"
+					>2</span
 				>
-			{/if}
-			<h1 class="mt-2 text-2xl font-bold text-gray-800">アカウント情報の入力</h1>
-			<p class="mt-1 text-sm text-gray-500">アカウント情報を入力してください</p>
-		</div>
+				<span class="font-medium text-foreground"
+					>アカウント情報
+					<span class="sr-only">（現在のステップ）</span>
+				</span>
+			</li>
+		</ol>
+	{/if}
 
-		<Card>
-			<CardContent class="p-6">
-				{#if form?.error}
-					<Alert variant="destructive" class="mb-4">
-						<AlertDescription>{form.error}</AlertDescription>
-					</Alert>
+	{#if isCorporate}
+		<a
+			href="/signup/organization"
+			class="mb-4 inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		>
+			<ArrowLeft class="size-3.5" aria-hidden="true" />法人情報の入力に戻る
+		</a>
+	{:else}
+		<a
+			href="/signup"
+			class="mb-4 inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		>
+			<ArrowLeft class="size-3.5" aria-hidden="true" />利用形態の選択に戻る
+		</a>
+	{/if}
+
+	<Card>
+		<CardContent class="p-6">
+			{#if form?.error}
+				<Alert variant="destructive" class="mb-4">
+					<AlertDescription>{form.error}</AlertDescription>
+				</Alert>
+			{/if}
+
+			<form method="POST" use:enhance class="space-y-4">
+				<input type="hidden" name="userType" value={data.userType} />
+				{#if data.organizationId}
+					<input type="hidden" name="organizationId" value={data.organizationId} />
 				{/if}
 
-				<form method="POST" use:enhance>
-					<input type="hidden" name="userType" value={data.userType} />
-					{#if data.organizationId}
-						<input type="hidden" name="organizationId" value={data.organizationId} />
-					{/if}
-
-					<div class="mb-4">
-						<Label for="email" class="mb-1 block">メールアドレス</Label>
-						<Input id="email" type="email" value={data.sessionEmail} disabled class="bg-gray-100" />
-						<p class="mt-1 text-xs text-gray-500">認証されたメールアドレスが使用されます</p>
-					</div>
-
-					<div class="mb-6">
-						<Label for="name" class="mb-1 block">
-							名前 <span class="text-red-500">*</span>
-						</Label>
-						<Input
-							id="name"
-							name="name"
-							type="text"
-							value={nameInput}
-							oninput={(e) => (nameInput = (e.target as HTMLInputElement).value)}
-							required
-							placeholder="例: 田中太郎"
-						/>
-					</div>
-
-					<Button type="submit" class="w-full">アカウントを作成</Button>
-				</form>
-			</CardContent>
-		</Card>
-
-		{#if isCorporate}
-			<div class="mt-4 flex justify-center">
-				<div class="flex items-center gap-2 text-xs text-gray-400">
-					<span
-						class="flex h-6 w-6 items-center justify-center rounded-full bg-green-500 text-white"
-						>✓</span
-					>
-					<span>法人情報</span>
-					<span class="mx-1">→</span>
-					<span class="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-white"
-						>2</span
-					>
-					<span>アカウント情報</span>
+				<div class="space-y-1.5">
+					<Label for="email">メールアドレス</Label>
+					<Input
+						id="email"
+						type="email"
+						value={data.sessionEmail}
+						disabled
+						class="bg-muted"
+						aria-describedby="email-help"
+					/>
+					<p id="email-help" class="text-xs text-muted-foreground">
+						認証されたメールアドレスが使用されます
+					</p>
 				</div>
-			</div>
-		{/if}
-	</div>
-</div>
+
+				<div class="space-y-1.5">
+					<Label for="name">名前 <span class="text-destructive">*</span></Label>
+					<Input
+						id="name"
+						name="name"
+						type="text"
+						value={nameInput}
+						oninput={(e) => (nameInput = (e.target as HTMLInputElement).value)}
+						required
+						placeholder="例: 田中太郎"
+					/>
+				</div>
+
+				<Button type="submit" class="mt-2 w-full">アカウントを作成</Button>
+			</form>
+		</CardContent>
+	</Card>
+</AuthShell>

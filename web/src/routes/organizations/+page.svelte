@@ -1,47 +1,58 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
-	import { Card, CardContent } from '$lib/components/ui/card';
+	import { Card } from '$lib/components/ui/card';
+	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Building2, Plus, Users } from '@lucide/svelte';
 
 	let { data } = $props();
 </script>
 
-<div class="min-h-screen bg-gray-50 p-8">
-	<div class="mx-auto max-w-2xl">
-		<div class="mb-6 flex items-center justify-between">
-			<div class="flex items-center gap-4">
-				<a href="/" class="text-sm text-gray-500 hover:text-gray-700">← DBMLエディタ</a>
-				<h1 class="text-2xl font-bold text-gray-800">組織一覧</h1>
-			</div>
-			<Button href="/organizations/new">組織を作成</Button>
-		</div>
+<main class="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
+	<PageHeader title="組織一覧" description="所属している組織とメンバーを管理します。">
+		{#snippet actions()}
+			<Button href="/organizations/new"><Plus aria-hidden="true" />組織を作成</Button>
+		{/snippet}
+	</PageHeader>
 
+	<div class="mt-8">
 		{#if data.organizations.length === 0}
 			<div
-				class="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-white p-16"
+				class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 py-16 text-center"
 			>
-				<p class="mb-4 text-gray-500">組織がまだありません</p>
-				<Button href="/organizations/new">最初の組織を作成</Button>
+				<span
+					class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+				>
+					<Building2 class="size-5" aria-hidden="true" />
+				</span>
+				<h2 class="mt-4 text-sm font-semibold">組織がまだありません</h2>
+				<p class="mt-1 text-sm text-muted-foreground">
+					組織を作成すると、メンバーとプロジェクトを共有できます。
+				</p>
+				<Button class="mt-5" href="/organizations/new">
+					<Plus aria-hidden="true" />最初の組織を作成
+				</Button>
 			</div>
 		{:else}
-			<ul class="space-y-3">
-				{#each data.organizations as org}
-					<li>
-						<Card>
-							<CardContent class="px-5 py-4">
-								<div class="flex items-center justify-between">
-									<div>
-										<p class="font-medium text-gray-800">{org.name}</p>
-										<p class="mt-0.5 text-sm text-gray-400">{org.slug}</p>
-									</div>
-									<Button href="/organizations/{org.slug}/members" variant="outline" size="sm">
-										メンバー管理
-									</Button>
-								</div>
-							</CardContent>
-						</Card>
-					</li>
-				{/each}
-			</ul>
+			<Card class="overflow-hidden">
+				<ul class="divide-y divide-border">
+					{#each data.organizations as org (org.id)}
+						<li class="flex items-center gap-3 px-4 py-3 sm:px-5">
+							<span
+								class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+							>
+								<Building2 class="size-4" aria-hidden="true" />
+							</span>
+							<div class="min-w-0 flex-1">
+								<p class="truncate font-medium">{org.name}</p>
+								<p class="truncate font-mono text-xs text-muted-foreground">{org.slug}</p>
+							</div>
+							<Button href="/organizations/{org.slug}/members" variant="outline" size="sm">
+								<Users aria-hidden="true" />メンバー管理
+							</Button>
+						</li>
+					{/each}
+				</ul>
+			</Card>
 		{/if}
 	</div>
-</div>
+</main>

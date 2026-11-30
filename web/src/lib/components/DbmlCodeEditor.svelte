@@ -11,7 +11,6 @@
 	} from '@codemirror/view';
 	import { EditorState } from '@codemirror/state';
 	import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-	import { oneDark } from '@codemirror/theme-one-dark';
 	import { sql } from '@codemirror/lang-sql';
 	import {
 		bracketMatching,
@@ -22,13 +21,15 @@
 	} from '@codemirror/language';
 	import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 	import { autocompletion, completionKeymap } from '@codemirror/autocomplete';
+	import { codeEditorTheme } from './code-editor-theme';
 
 	interface Props {
 		value: string;
 		onchange?: (value: string) => void;
+		label?: string;
 	}
 
-	let { value, onchange }: Props = $props();
+	let { value, onchange, label = 'DBML' }: Props = $props();
 
 	let editorContainer: HTMLDivElement | undefined = $state();
 	let view: EditorView | undefined = $state();
@@ -61,8 +62,8 @@
 				highlightSelectionMatches(),
 				autocompletion(),
 				sql(),
+				codeEditorTheme,
 				syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-				oneDark,
 				keymap.of([
 					...defaultKeymap,
 					...historyKeymap,
@@ -71,10 +72,7 @@
 					indentWithTab
 				]),
 				updateListener,
-				EditorView.theme({
-					'&': { height: '100%' },
-					'.cm-scroller': { overflow: 'auto' }
-				})
+				EditorView.contentAttributes.of({ 'aria-label': label })
 			]
 		});
 

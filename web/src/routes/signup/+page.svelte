@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { authClient } from '$lib/auth-client';
-	import { handlePseudoButtonKeydown, handlePseudoButtonKeyup } from '$lib/keyboard';
 	import { Alert, AlertDescription } from '$lib/components/ui/alert';
 	import { Button } from '$lib/components/ui/button';
-	import { Card, CardContent } from '$lib/components/ui/card';
+	import AuthShell from '$lib/components/AuthShell.svelte';
+	import { Building2, ChevronRight, User } from '@lucide/svelte';
 	let { data } = $props();
 	let sending = $state(false);
 	let emailSent = $state(false);
@@ -40,11 +40,13 @@
 	}
 </script>
 
-<div class="flex min-h-screen flex-col items-center justify-center bg-gray-50">
-	<h1 class="mb-2 text-3xl font-bold text-gray-800">DBML Editor</h1>
-	<p class="mb-10 text-gray-500">ご利用形態を選択してください</p>
+<AuthShell
+	title="ご利用形態を選択"
+	description="利用形態に合わせてアカウントを作成します。あとから組織へ招待されて参加することもできます。"
+	wide={Boolean(data.emailVerified && !data.requiresMagicLink)}
+>
 	{#if !data.emailVerified}
-		<Alert variant="warning" class="max-w-md p-4 text-center">
+		<Alert variant="warning" class="p-4 text-center">
 			<AlertDescription>
 				<p>
 					{data.error ?? '業務アカウントを作成する前に、登録メールアドレスを確認してください。'}
@@ -64,54 +66,61 @@
 			</AlertDescription>
 		</Alert>
 	{:else if data.requiresMagicLink}
-		<Alert variant="warning" class="mb-8 max-w-md p-4 text-center">
+		<Alert variant="warning" class="p-4 text-center">
 			<AlertDescription>
 				このメールアドレスは組織メンバーとして登録されています。既存メンバーを引き継ぐには、
-				<a class="font-semibold underline" href="/login?returnTo=/signup"
-					>登録メール宛てのログインリンク</a
+				<a
+					class="rounded-sm font-semibold underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+					href="/login?returnTo=/signup">登録メール宛てのログインリンク</a
 				>
 				を使ってください。
 			</AlertDescription>
 		</Alert>
 	{:else}
-		<div class="flex gap-6">
-			<div
-				role="button"
-				tabindex="0"
+		<div class="grid gap-3 sm:grid-cols-2">
+			<button
+				type="button"
 				onclick={selectPersonal}
-				onkeydown={(e) => handlePseudoButtonKeydown(e, selectPersonal)}
-				onkeyup={(e) => handlePseudoButtonKeyup(e, selectPersonal)}
-				class="w-64 cursor-pointer rounded-xl text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-none"
+				class="group flex flex-col rounded-xl border border-border bg-card p-5 text-left shadow-xs transition hover:border-primary/50 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
 			>
-				<Card class="h-full border-2 transition hover:border-blue-500 hover:shadow-md">
-					<CardContent class="flex flex-col items-center p-8">
-						<span class="mb-3 text-4xl">👤</span>
-						<span class="mb-2 text-lg font-semibold text-gray-800">個人利用</span>
-						<span class="text-center text-sm text-gray-500">
-							個人でDBMLエディタを<br />ご利用いただけます
-						</span>
-					</CardContent>
-				</Card>
-			</div>
+				<span
+					class="mb-4 inline-flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+				>
+					<User class="size-5" aria-hidden="true" />
+				</span>
+				<span class="flex items-center justify-between gap-2 font-medium">
+					個人利用
+					<ChevronRight
+						class="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-foreground"
+						aria-hidden="true"
+					/>
+				</span>
+				<span class="mt-1 text-sm text-muted-foreground"
+					>個人でDBMLエディタをご利用いただけます</span
+				>
+			</button>
 
-			<div
-				role="button"
-				tabindex="0"
+			<button
+				type="button"
 				onclick={selectCorporate}
-				onkeydown={(e) => handlePseudoButtonKeydown(e, selectCorporate)}
-				onkeyup={(e) => handlePseudoButtonKeyup(e, selectCorporate)}
-				class="w-64 cursor-pointer rounded-xl text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-none"
+				class="group flex flex-col rounded-xl border border-border bg-card p-5 text-left shadow-xs transition hover:border-primary/50 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
 			>
-				<Card class="h-full border-2 transition hover:border-blue-500 hover:shadow-md">
-					<CardContent class="flex flex-col items-center p-8">
-						<span class="mb-3 text-4xl">🏢</span>
-						<span class="mb-2 text-lg font-semibold text-gray-800">法人利用</span>
-						<span class="text-center text-sm text-gray-500">
-							組織でDBMLエディタを<br />ご利用いただけます
-						</span>
-					</CardContent>
-				</Card>
-			</div>
+				<span
+					class="mb-4 inline-flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+				>
+					<Building2 class="size-5" aria-hidden="true" />
+				</span>
+				<span class="flex items-center justify-between gap-2 font-medium">
+					法人利用
+					<ChevronRight
+						class="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-foreground"
+						aria-hidden="true"
+					/>
+				</span>
+				<span class="mt-1 text-sm text-muted-foreground"
+					>組織でDBMLエディタをご利用いただけます</span
+				>
+			</button>
 		</div>
 	{/if}
-</div>
+</AuthShell>

@@ -8,9 +8,7 @@
 |---|---|
 | `web/src/lib/components/DarkModeToggle.svelte` | どこからも import されていない |
 | `dbml-studio/src/lib/components/DarkModeToggle.svelte` | 同様に未使用（設定ダイアログのテーマ選択に置き換わっている） |
-| `web/src/routes/+layout.svelte` の `darkMode` コンテキスト | `setContext('darkMode', ...)` を設定しているが `getContext('darkMode')` の呼び出し側が存在しない。`localStorage` の `darkMode` を読んで `<html>` に `dark` クラスは付くが、切り替える UI がない |
-| `web/` のダイアグラム配色 | `/projects/[id]` が `DbmlDiagram` に `darkMode` を渡していないため、`<html>` が dark でもダイアグラムは常にライト配色 |
-| `web/` のコードエディタ | `oneDark` を常時適用しており、ライトテーマと組み合わせても暗いまま |
+| `web/src/lib/keyboard.ts`, `dbml-studio/src/lib/keyboard.ts` | 疑似ボタン用のキー処理。選択肢カードが `<button>` になったため、どちらのアプリからも import されていない |
 | `task` テーブル | スキーマとマイグレーションに存在するが、アプリコードから参照されていない（SvelteKit テンプレート由来） |
 | `web/src/lib/vitest-examples/`, `web/src/stories/`, `web/src/routes/demo/` | テンプレート由来のサンプル。`/demo/members` は権限判定のモックデータによる表示確認用で、実データを扱わない |
 
@@ -18,7 +16,6 @@
 
 | 項目 | 現状 |
 |---|---|
-| ログアウト | Better Auth の `/api/auth/sign-out` は利用できるが、呼び出す UI がない |
 | `web/` の UI 多言語化 | Paraglide は導入済み（`en` / `es` / `ja`、`reroute` と `%paraglide.lang%` も配線済み）だが、メッセージ定義は `hello_world` のみで、実際の UI 文言は日本語ハードコード。`/demo/paraglide` だけが `m` を使う。`dbml-studio/` は独自 i18n で3言語対応済み |
 | プロジェクトの削除 | 論理削除カラムはあるが、ユーザー操作による削除機能がない（組織削除の副作用でのみ設定される） |
 | プロジェクトの組織共有 | `project` は `user_id` 単位の所有のみ。組織メンバー間での共有・共同編集はできない |
@@ -31,7 +28,7 @@
 | 項目 | 内容 |
 |---|---|
 | 組織詳細の2系統 | `/organizations/[id]`（管理者追加・組織削除）と `/organizations/[slug]/members`（メンバー追加・ロール変更・削除）が並存し、メンバー一覧表示が重複する。組織一覧からは `slug` 系のみリンクされている |
-| エディタ実装の二重管理 | `DbmlCodeEditor.svelte` / `DbmlDiagram.svelte` / `dbml-diagram-parser.ts` / `dbml-diagram-layout.ts` / `dbml-validator.ts` / `keyboard.ts` を両アプリが個別に保持する。差分はダークモードの具体色、`dbml-studio/` 側の `locale` prop とテーマ切り替え用 `Compartment`、`validateDbml` の空メッセージ引数のみ。**片方だけ変更すると仕様差分が生まれる**（`AGENTS.md` の禁止事項） |
+| エディタ実装の二重管理 | `DbmlCodeEditor.svelte` / `DbmlDiagram.svelte` / `dbml-diagram-parser.ts` / `dbml-diagram-layout.ts` / `dbml-validator.ts` を両アプリが個別に保持する。`code-editor-theme.ts` / `diagram-palette.ts` / `SplitPane.svelte` / `EditorStatus.svelte` / `editor-layout.ts` も同様に両アプリで同一内容を持つ。差分は `dbml-studio/` 側の `locale` prop と文言のローカライズ（`DbmlDiagram` / `HelpTooltip`）、`DbmlDiagram` のキーボードイベント登録位置（web は `onMount` 内、dbml-studio は別の `$effect`）、`validateDbml` の空メッセージ引数のみ。**片方だけ変更すると仕様差分が生まれる**（`AGENTS.md` の禁止事項） |
 | ロール判定の配置 | `web/src/lib/members.ts`（画面表示と `[slug]/members` アクション用）と `web/src/lib/server/services/organization.ts`（`canAddAdmin` / `canDeleteOrganization`）にロール判定が分かれている |
 
 ## 実装上の注意点

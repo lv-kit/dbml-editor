@@ -1,24 +1,46 @@
 <script lang="ts">
+	import { getContext, onMount } from 'svelte';
+	import {
+		ArrowLeft,
+		ChevronRight,
+		Download,
+		FilePlus2,
+		FolderOpen,
+		HardDriveUpload,
+		X
+	} from '@lucide/svelte';
 	import DbmlCodeEditor from '$lib/components/DbmlCodeEditor.svelte';
 	import DbmlDiagram from '$lib/components/DbmlDiagram.svelte';
+	import EditorStatus from '$lib/components/EditorStatus.svelte';
 	import HelpTooltip from '$lib/components/HelpTooltip.svelte';
+	import SplitPane from '$lib/components/SplitPane.svelte';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { validateDbml, type ValidationResult } from '$lib/dbml-validator';
+	import {
+		SPLIT_RATIO_STORAGE_KEY,
+		DEFAULT_SPLIT_RATIO,
+		isSaveShortcut,
+		parseStoredSplitRatio,
+		saveShortcutLabel
+	} from '$lib/editor-layout';
 	import { isFileSystemAccessSupported, openDbmlFile, writeToFileHandle } from '$lib/file-system';
-	import { handlePseudoButtonKeydown, handlePseudoButtonKeyup } from '$lib/keyboard';
 	import { Button } from '$lib/components/ui/button';
-	import { Card, CardContent } from '$lib/components/ui/card';
-	import { Badge } from '$lib/components/ui/badge';
 
 	let { data } = $props();
+
+	const theme = getContext<{ readonly isDark: boolean }>('darkMode');
 
 	let content = $state('');
 	let savedContent = $state('');
 	let isEdited = $derived(content !== savedContent);
 	let isSaving = $state(false);
+	let saveError = $state<string | null>(null);
 	let hasStarted = $state(false);
 	let activePanel = $state<'editor' | 'diagram'>('editor');
 	let fileInput = $state<HTMLInputElement>();
 	let fileHandle = $state<FileSystemFileHandle | null>(null);
+	let splitRatio = $state(DEFAULT_SPLIT_RATIO);
+	let shortcutLabel = $state('Ctrl+S');
 
 	let isOverwriting = $state(false);
 	let overwriteError = $state<string | null>(null);
@@ -31,6 +53,30 @@
 		savedContent = data.project.dbmlContent;
 		hasStarted = !!data.project.dbmlContent;
 	});
+
+	onMount(() => {
+		shortcutLabel = saveShortcutLabel(navigator.platform);
+		try {
+			splitRatio = parseStoredSplitRatio(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY));
+		} catch {
+			splitRatio = DEFAULT_SPLIT_RATIO;
+		}
+	});
+
+	function changeSplitRatio(ratio: number) {
+		splitRatio = ratio;
+		try {
+			localStorage.setItem(SPLIT_RATIO_STORAGE_KEY, String(ratio));
+		} catch {
+			// Storage can be unavailable (private mode); the ratio still applies to this visit.
+		}
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (!hasStarted || !isSaveShortcut(event)) return;
+		event.preventDefault();
+		if (isEdited && !isSaving) save();
+	}
 
 	async function handleFileSelect(event: Event) {
 		const input = event.target as HTMLInputElement;
@@ -72,6 +118,7 @@
 
 	async function save() {
 		isSaving = true;
+		saveError = null;
 		try {
 			const formData = new FormData();
 			formData.set('dbmlContent', content);
@@ -83,7 +130,11 @@
 
 			if (response.ok) {
 				savedContent = content;
+			} else {
+				saveError = '保存に失敗しました。時間をおいて再度お試しください。';
 			}
+		} catch {
+			saveError = '保存に失敗しました。ネットワーク接続を確認してください。';
 		} finally {
 			isSaving = false;
 		}
@@ -113,95 +164,106 @@
 		a.click();
 		URL.revokeObjectURL(url);
 	}
+
+	let errorMessage = $derived(saveError ?? overwriteError);
+
+	function dismissError() {
+		saveError = null;
+		overwriteError = null;
+	}
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+<svelte:head><title>{data.project.name} — DBML Editor</title></svelte:head>
+
 {#if !hasStarted}
-	<div class="flex h-screen flex-col items-center justify-center bg-gray-50">
-		<div class="mb-4">
-			<a href="/projects" class="text-sm text-gray-500 hover:text-gray-700">
-				← プロジェクト一覧に戻る
-			</a>
-		</div>
-		<h1 class="mb-2 text-2xl font-bold text-gray-800">{data.project.name}</h1>
-		<p class="mb-8 text-gray-500">DBMLスキーマの作成方法を選択してください</p>
+	<div class="flex min-h-screen flex-col bg-background">
+		<header class="flex h-12 items-center gap-2 border-b border-border px-3">
+			<Button href="/projects" variant="ghost" size="icon" aria-label="プロジェクト一覧へ戻る">
+				<ArrowLeft />
+			</Button>
+			<span class="truncate text-sm font-medium">{data.project.name}</span>
+			<ThemeToggle class="ml-auto" />
+		</header>
 
-		<div class="flex gap-6">
-			<div
-				role="button"
-				tabindex="0"
-				onclick={startNew}
-				onkeydown={(e) => handlePseudoButtonKeydown(e, startNew)}
-				onkeyup={(e) => handlePseudoButtonKeyup(e, startNew)}
-				class="w-56 cursor-pointer rounded-xl text-left focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:outline-none"
-			>
-				<Card class="h-full border-2 transition hover:border-blue-400 hover:shadow-md">
-					<CardContent class="flex flex-col items-center p-8">
-						<span class="mb-4 text-4xl">📝</span>
-						<span class="mb-2 text-lg font-semibold text-gray-800">新規作成</span>
-						<span class="text-center text-sm text-gray-500">
-							テンプレートから<br />新しいスキーマを作成
-						</span>
-					</CardContent>
-				</Card>
-			</div>
+		<main class="flex flex-1 items-center justify-center px-4 py-12">
+			<div class="w-full max-w-xl">
+				<h1 class="text-xl font-semibold tracking-tight">スキーマを用意しましょう</h1>
+				<p class="mt-1.5 text-sm text-muted-foreground">
+					テンプレートから書き始めるか、手元の .dbml ファイルを読み込みます。
+				</p>
 
-			<div
-				role="button"
-				tabindex="0"
-				onclick={selectFile}
-				onkeydown={(e) => handlePseudoButtonKeydown(e, selectFile)}
-				onkeyup={(e) => handlePseudoButtonKeyup(e, selectFile)}
-				class="w-56 cursor-pointer rounded-xl text-left focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:outline-none"
-			>
-				<Card class="h-full border-2 transition hover:border-blue-400 hover:shadow-md">
-					<CardContent class="flex flex-col items-center p-8">
-						<span class="mb-4 text-4xl">📂</span>
-						<span class="mb-2 text-lg font-semibold text-gray-800">ファイル選択</span>
-						<span class="text-center text-sm text-gray-500">
-							既存のDBMLファイルを<br />読み込んで編集
+				<div class="mt-6 grid gap-3 sm:grid-cols-2">
+					<button
+						type="button"
+						onclick={startNew}
+						class="group flex flex-col items-start rounded-xl border border-border bg-card p-5 text-left shadow-xs transition hover:border-primary/50 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+					>
+						<span
+							class="mb-4 inline-flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+						>
+							<FilePlus2 class="size-4.5" />
 						</span>
-					</CardContent>
-				</Card>
+						<span class="font-medium">新規作成</span>
+						<span class="mt-1 text-sm text-muted-foreground"
+							>テンプレートから新しいスキーマを作成</span
+						>
+					</button>
+
+					<button
+						type="button"
+						onclick={selectFile}
+						class="group flex flex-col items-start rounded-xl border border-border bg-card p-5 text-left shadow-xs transition hover:border-primary/50 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+					>
+						<span
+							class="mb-4 inline-flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+						>
+							<FolderOpen class="size-4.5" />
+						</span>
+						<span class="font-medium">ファイルを開く</span>
+						<span class="mt-1 text-sm text-muted-foreground"
+							>既存の DBML ファイルを読み込んで編集</span
+						>
+					</button>
+				</div>
+				<input
+					bind:this={fileInput}
+					type="file"
+					accept=".dbml"
+					class="hidden"
+					onchange={handleFileSelect}
+				/>
 			</div>
-			<input
-				bind:this={fileInput}
-				type="file"
-				accept=".dbml"
-				class="hidden"
-				onchange={handleFileSelect}
-			/>
-		</div>
+		</main>
 	</div>
 {:else}
-	<div class="flex h-screen flex-col">
-		<!-- Toolbar -->
-		<header
-			class="flex items-center justify-between border-b border-gray-700 bg-gray-800 px-4 py-2"
-		>
-			<div class="flex items-center gap-3">
-				<a href="/projects" class="text-sm text-gray-400 hover:text-gray-200">
-					← プロジェクト一覧
-				</a>
-				<span class="text-gray-600">|</span>
-				<span class="text-sm font-medium text-gray-200">{data.project.name}</span>
-				{#if isEdited}
-					<Badge variant="outline" class="border-yellow-500/30 bg-yellow-500/20 text-yellow-300">
-						未保存
-					</Badge>
-				{/if}
-			</div>
-			<div class="flex items-center gap-2">
-				<Button
-					class="bg-green-600 hover:bg-green-700"
-					size="sm"
-					onclick={save}
-					disabled={!isEdited || isSaving}
+	<div class="flex h-screen flex-col bg-background">
+		<header class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 sm:px-3">
+			<Button href="/projects" variant="ghost" size="icon" aria-label="プロジェクト一覧へ戻る">
+				<ArrowLeft />
+			</Button>
+			<nav aria-label="パンくずリスト" class="flex min-w-0 items-center gap-1.5 text-sm">
+				<a
+					href="/projects"
+					class="hidden shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:inline"
+					>プロジェクト</a
 				>
-					{isSaving ? '保存中...' : '保存'}
-				</Button>
+				<ChevronRight
+					class="hidden size-3.5 shrink-0 text-muted-foreground sm:block"
+					aria-hidden="true"
+				/>
+				<span class="truncate font-medium" aria-current="page">{data.project.name}</span>
+			</nav>
+			<EditorStatus
+				state={isSaving ? 'saving' : isEdited ? 'unsaved' : 'saved'}
+				hasError={!validation.valid}
+				errorLabel="DBMLエラー"
+			/>
+
+			<div class="ml-auto flex shrink-0 items-center gap-1">
 				{#if fileHandle}
 					<Button
-						class="bg-orange-600 hover:bg-orange-700"
+						variant="ghost"
 						size="sm"
 						onclick={overwriteLocalFile}
 						disabled={!validation.valid || isOverwriting}
@@ -213,68 +275,80 @@
 							: 'ローカルファイルを上書き'}
 						data-testid="overwrite-button"
 					>
-						{isOverwriting ? '上書き中...' : 'ファイル上書き'}
+						<HardDriveUpload />
+						<span class="hidden lg:inline">{isOverwriting ? '上書き中…' : 'ファイル上書き'}</span>
 					</Button>
 				{/if}
-				<Button size="sm" onclick={download}>ダウンロード</Button>
+				<Button variant="ghost" size="sm" onclick={download} aria-label="DBMLをダウンロード">
+					<Download />
+					<span class="hidden lg:inline">ダウンロード</span>
+				</Button>
 				<HelpTooltip />
+				<ThemeToggle />
+				<Button
+					size="sm"
+					class="ml-1"
+					onclick={save}
+					disabled={!isEdited || isSaving}
+					aria-keyshortcuts="Meta+S Control+S"
+				>
+					{isSaving ? '保存中…' : '保存'}
+					<kbd
+						class="hidden rounded border border-primary-foreground/25 px-1 font-sans text-[10px] leading-4 opacity-80 sm:inline"
+						>{shortcutLabel}</kbd
+					>
+				</Button>
 			</div>
 		</header>
 
-		{#if overwriteError}
+		{#if errorMessage}
 			<div
-				class="flex items-center justify-between bg-red-600 px-4 py-2 text-sm text-white"
+				class="flex items-center justify-between gap-4 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive"
 				role="alert"
 			>
-				<span>{overwriteError}</span>
+				<span>{errorMessage}</span>
 				<button
-					onclick={() => (overwriteError = null)}
-					class="ml-4 text-white hover:text-red-200"
+					type="button"
+					onclick={dismissError}
+					class="rounded p-1 transition-colors hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 					aria-label="エラーを閉じる"
 				>
-					✕
+					<X class="size-4" />
 				</button>
 			</div>
 		{/if}
 
-		<!-- Editor + Diagram split -->
-		<nav
-			class="flex gap-2 border-b border-gray-700 bg-gray-800 p-2 md:hidden"
-			aria-label="表示切替"
-		>
-			<button
-				type="button"
-				aria-pressed={activePanel === 'editor'}
-				onclick={() => (activePanel = 'editor')}
-				class="rounded px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none {activePanel ===
-				'editor'
-					? 'bg-blue-600 font-medium text-white'
-					: 'text-gray-300 hover:bg-gray-700'}">コード</button
-			>
-			<button
-				type="button"
-				aria-pressed={activePanel === 'diagram'}
-				onclick={() => (activePanel = 'diagram')}
-				class="rounded px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none {activePanel ===
-				'diagram'
-					? 'bg-blue-600 font-medium text-white'
-					: 'text-gray-300 hover:bg-gray-700'}">図</button
-			>
-		</nav>
-		<div class="flex min-h-0 flex-1 overflow-hidden">
-			<!-- Code Editor -->
+		<div class="border-b border-border p-1.5 md:hidden">
 			<div
-				class="h-full w-full border-r border-gray-700 md:block md:w-1/2 {activePanel === 'editor'
-					? ''
-					: 'hidden'}"
+				class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+				role="group"
+				aria-label="表示切替"
 			>
-				<DbmlCodeEditor value={content} onchange={(v) => (content = v)} />
-			</div>
-
-			<!-- Diagram -->
-			<div class="h-full w-full md:block md:w-1/2 {activePanel === 'diagram' ? '' : 'hidden'}">
-				<DbmlDiagram dbml={content} onchange={(v) => (content = v)} />
+				{#each [{ panel: 'editor', label: 'コード' }, { panel: 'diagram', label: '図' }] as const as option (option.panel)}
+					<button
+						type="button"
+						aria-pressed={activePanel === option.panel}
+						onclick={() => (activePanel = option.panel)}
+						class="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-xs"
+					>
+						{option.label}
+					</button>
+				{/each}
 			</div>
 		</div>
+
+		<SplitPane
+			ratio={splitRatio}
+			onratiochange={changeSplitRatio}
+			separatorLabel="エディタとダイアグラムの幅を調整"
+			mobilePane={activePanel === 'editor' ? 'start' : 'end'}
+		>
+			{#snippet start()}
+				<DbmlCodeEditor value={content} onchange={(v) => (content = v)} label="DBMLコード" />
+			{/snippet}
+			{#snippet end()}
+				<DbmlDiagram dbml={content} onchange={(v) => (content = v)} darkMode={theme.isDark} />
+			{/snippet}
+		</SplitPane>
 	</div>
 {/if}
