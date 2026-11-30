@@ -210,7 +210,7 @@
 													aria-label="{member.name}の権限"
 													data-testid="role-select-{member.id}"
 													onchange={(e) => e.currentTarget.form?.requestSubmit()}
-													class="h-8 rounded-md border border-input bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+													class="h-8 min-w-28 rounded-md border border-input bg-background pr-8 pl-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 												>
 													<option value="member" selected={member.role === 'member'}
 														>メンバー</option
