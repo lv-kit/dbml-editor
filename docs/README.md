@@ -15,6 +15,7 @@
 | [projects.md](projects.md) | プロジェクト管理、保存、ローカルファイル連携 |
 | [dbml-editor.md](dbml-editor.md) | コードエディタとダイアグラムの編集仕様（両アプリ共通） |
 | [desktop-app.md](desktop-app.md) | dbml-studio（Tauri デスクトップ）固有仕様 |
+| [design.md](design.md) | デザインシステム（トークン、テーマ、レイアウト、コンポーネントの使い分け） |
 | [schema.md](schema.md) | DB スキーマとマイグレーション |
 | [environment-and-operations.md](environment-and-operations.md) | 環境変数、検証コマンド、ローカル実行 |
 | [known-gaps.md](known-gaps.md) | 既知の仕様差分・未実装・ドキュメント乖離 |

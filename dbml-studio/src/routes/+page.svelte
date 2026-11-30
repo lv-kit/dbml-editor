@@ -1,31 +1,22 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import {
-		ArrowLeft,
-		Download,
-		FilePlus2,
-		FolderOpen,
-		Save,
-		SaveAll,
-		Settings,
-		X
-	} from '@lucide/svelte';
+	import { ArrowLeft, Download, FilePlus2, FolderOpen, SaveAll, Settings, X } from '@lucide/svelte';
 	import DbmlCodeEditor from '$lib/components/DbmlCodeEditor.svelte';
 	import DbmlDiagram from '$lib/components/DbmlDiagram.svelte';
+	import EditorStatus from '$lib/components/EditorStatus.svelte';
 	import HelpTooltip from '$lib/components/HelpTooltip.svelte';
+	import SplitPane from '$lib/components/SplitPane.svelte';
 	import SettingsDialog from '$lib/components/SettingsDialog.svelte';
-	import { Alert, AlertDescription } from '$lib/components/ui/alert';
-	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
-	import { Card, CardContent } from '$lib/components/ui/card';
-	import { validateDbml } from '$lib/dbml-validator';
 	import {
-		applyLocale,
-		LOCALE_STORAGE_KEY,
-		messages,
-		resolveLocale,
-		type Locale
-	} from '$lib/i18n';
+		DEFAULT_SPLIT_RATIO,
+		SPLIT_RATIO_STORAGE_KEY,
+		isSaveShortcut,
+		parseStoredSplitRatio,
+		saveShortcutLabel
+	} from '$lib/editor-layout';
+	import { validateDbml } from '$lib/dbml-validator';
+	import { applyLocale, LOCALE_STORAGE_KEY, messages, resolveLocale, type Locale } from '$lib/i18n';
 	import {
 		applyDarkMode,
 		LEGACY_THEME_STORAGE_KEY,
@@ -49,13 +40,18 @@
 	let hasStarted = $state(false);
 	let activePanel = $state<'editor' | 'diagram'>('editor');
 	let isBusy = $state(false);
+	let isSaving = $state(false);
 	let errorMessage = $state<string | null>(null);
-	let isDark = $state(typeof document !== 'undefined' && document.documentElement.classList.contains('dark'));
+	let isDark = $state(
+		typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+	);
 	let locale = $state<Locale>('ja');
 	let themePreference = $state<ThemePreference>('system');
 	let isSettingsOpen = $state(false);
 	let fileInput: HTMLInputElement | null = $state(null);
 	let settingsButton: HTMLButtonElement | null = $state(null);
+	let splitRatio = $state(DEFAULT_SPLIT_RATIO);
+	let shortcutLabel = $state('Ctrl+S');
 
 	let isEdited = $derived(content !== savedContent);
 	let text = $derived(messages[locale]);
@@ -75,12 +71,33 @@
 		mediaQuery.addEventListener('change', handleSystemThemeChange);
 		locale = resolveLocale(localStorage.getItem(LOCALE_STORAGE_KEY), navigator.language);
 		applyLocale(document.documentElement, locale);
+		try {
+			splitRatio = parseStoredSplitRatio(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY));
+		} catch {
+			splitRatio = DEFAULT_SPLIT_RATIO;
+		}
+		shortcutLabel = saveShortcutLabel(navigator.platform);
 
 		return () => mediaQuery.removeEventListener('change', handleSystemThemeChange);
 	});
 
 	function applyDarkClass(dark: boolean) {
 		applyDarkMode(document.documentElement, dark);
+	}
+
+	function changeSplitRatio(ratio: number) {
+		splitRatio = ratio;
+		try {
+			localStorage.setItem(SPLIT_RATIO_STORAGE_KEY, String(ratio));
+		} catch {
+			// The ratio still applies for this session when storage is unavailable.
+		}
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (!hasStarted || isSettingsOpen || !isSaveShortcut(event)) return;
+		event.preventDefault();
+		if (isEdited && !isBusy) saveFile();
 	}
 
 	function changeLocale(nextLocale: Locale) {
@@ -171,6 +188,7 @@ Table users {
 		}
 
 		await runFileAction(async () => {
+			isSaving = true;
 			currentPath = await saveDbmlFile(currentPath!, content);
 			savedContent = content;
 		}, text.fileSaveFailed);
@@ -178,6 +196,7 @@ Table users {
 
 	async function saveFileAs() {
 		await runFileAction(async () => {
+			isSaving = true;
 			const document = await saveDbmlFileAs(content, currentFileName);
 			if (!document) return;
 
@@ -201,197 +220,167 @@ Table users {
 			errorMessage = `${fallbackMessage}: ${message}`;
 		} finally {
 			isBusy = false;
+			isSaving = false;
 		}
 	}
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<input
+	bind:this={fileInput}
+	type="file"
+	accept=".dbml,text/plain"
+	class="sr-only"
+	tabindex="-1"
+	onchange={handleBrowserFileSelect}
+/>
+
+{#snippet errorBanner()}
+	{#if errorMessage}
+		<div
+			class="flex items-center justify-between gap-4 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive"
+			role="alert"
+		>
+			<span>{errorMessage}</span>
+			<button
+				type="button"
+				onclick={() => (errorMessage = null)}
+				class="rounded p-1 transition-colors hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				aria-label={text.closeError}
+			>
+				<X class="size-4" />
+			</button>
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet settingsTrigger()}
+	<button
+		bind:this={settingsButton}
+		type="button"
+		class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		onclick={() => (isSettingsOpen = true)}
+		aria-label={text.settings}
+		title={text.settings}
+	>
+		<Settings class="size-4" />
+	</button>
+{/snippet}
+
 {#if !hasStarted}
 	<main class="flex h-screen flex-col bg-background text-foreground">
-		<input
-			bind:this={fileInput}
-			type="file"
-			accept=".dbml,text/plain"
-			class="sr-only"
-			tabindex="-1"
-			onchange={handleBrowserFileSelect}
-		/>
-
-		<header class="flex items-center justify-between border-b border-border bg-card px-5 py-3">
-			<div>
-				<h1 class="text-lg font-semibold">{text.appName}</h1>
-			</div>
-			<button
-				bind:this={settingsButton}
-				type="button"
-				class="inline-flex size-9 items-center justify-center rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-				onclick={() => (isSettingsOpen = true)}
-				aria-label={text.settings}
-			>
-				<Settings />
-			</button>
+		<header class="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
+			<h1 class="text-sm font-semibold">{text.appName}</h1>
+			{@render settingsTrigger()}
 		</header>
 
-		<section class="flex flex-1 items-center justify-center p-6">
-			<div class="flex w-full max-w-2xl flex-col gap-4">
-				{#if errorMessage}
-					<Alert variant="destructive" class="border-destructive/50 bg-background text-foreground">
-						<AlertDescription class="flex items-center justify-between gap-4">
-							<span>{errorMessage}</span>
-							<button
-								type="button"
-								onclick={() => (errorMessage = null)}
-								class="rounded p-1 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-								aria-label={text.closeError}
+		{@render errorBanner()}
+
+		<section class="flex flex-1 items-center justify-center px-4 py-12">
+			<div class="w-full max-w-xl">
+				<div class="grid gap-3 sm:grid-cols-2">
+					{#each [{ action: startNew, icon: FilePlus2, title: text.newFile, description: text.newFileDescription }, { action: openFile, icon: FolderOpen, title: text.openFile, description: text.openFileDescription }] as option (option.title)}
+						<button
+							type="button"
+							onclick={option.action}
+							disabled={isBusy}
+							class="flex flex-col items-start rounded-xl border border-border bg-card p-5 text-left shadow-xs transition hover:border-primary/50 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+						>
+							<span
+								class="mb-4 inline-flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground"
 							>
-								<X class="size-4" />
-							</button>
-						</AlertDescription>
-					</Alert>
-				{/if}
-
-				<div class="grid gap-4 sm:grid-cols-2">
-					<button
-						type="button"
-						onclick={startNew}
-						disabled={isBusy}
-						class="cursor-pointer rounded-lg text-left disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-					>
-						<Card class="h-full transition hover:border-primary hover:shadow-md">
-							<CardContent class="flex h-44 flex-col justify-center p-6">
-								<FilePlus2 class="mb-5 size-8 text-sky-600 dark:text-sky-400" />
-								<span class="mb-2 text-lg font-semibold">{text.newFile}</span>
-								<span class="text-sm text-muted-foreground">
-									{text.newFileDescription}
-								</span>
-							</CardContent>
-						</Card>
-					</button>
-
-					<button
-						type="button"
-						onclick={openFile}
-						disabled={isBusy}
-						class="cursor-pointer rounded-lg text-left disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-					>
-						<Card class="h-full transition hover:border-primary hover:shadow-md">
-							<CardContent class="flex h-44 flex-col justify-center p-6">
-								<FolderOpen class="mb-5 size-8 text-emerald-600 dark:text-emerald-400" />
-								<span class="mb-2 text-lg font-semibold">{text.openFile}</span>
-								<span class="text-sm text-muted-foreground">
-									{text.openFileDescription}
-								</span>
-							</CardContent>
-						</Card>
-					</button>
+								<option.icon class="size-4.5" />
+							</span>
+							<span class="font-medium">{option.title}</span>
+							<span class="mt-1 text-sm text-muted-foreground">{option.description}</span>
+						</button>
+					{/each}
 				</div>
 			</div>
 		</section>
 	</main>
 {:else}
 	<main class="flex h-screen flex-col bg-background text-foreground">
-		<input
-			bind:this={fileInput}
-			type="file"
-			accept=".dbml,text/plain"
-			class="sr-only"
-			tabindex="-1"
-			onchange={handleBrowserFileSelect}
-		/>
+		<header class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 sm:px-3">
+			<Button variant="ghost" size="icon" onclick={goHome} aria-label={text.backToStart}>
+				<ArrowLeft />
+			</Button>
+			<span class="min-w-0 truncate text-sm font-medium" title={currentPath ?? currentFileName}
+				>{currentFileName}</span
+			>
+			<EditorStatus
+				state={isSaving ? 'saving' : isEdited ? 'unsaved' : 'saved'}
+				hasError={!validation.valid}
+				labels={{ saved: text.saved, unsaved: text.unsaved, saving: text.saving }}
+				errorLabel={text.dbmlError}
+			/>
 
-		<header class="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2">
-			<div class="flex min-w-0 items-center gap-3">
+			<div class="ml-auto flex shrink-0 items-center gap-1">
 				<Button
-					class="shrink-0"
 					variant="ghost"
-					size="icon"
-					onclick={goHome}
-					aria-label={text.backToStart}
+					size="sm"
+					onclick={startNew}
+					disabled={isBusy}
+					aria-label={text.new}
 				>
-					<ArrowLeft />
-				</Button>
-				<span class="truncate text-sm font-medium">{currentFileName}</span>
-				{#if isEdited}
-					<Badge
-						variant="outline"
-						class="border-amber-600/40 bg-amber-100 text-amber-900 dark:border-amber-300/40 dark:bg-amber-300/15 dark:text-amber-100"
-					>
-						{text.unsaved}
-					</Badge>
-				{/if}
-				{#if !validation.valid}
-					<Badge
-						variant="outline"
-						class="border-red-600/40 bg-red-100 text-red-900 dark:border-red-300/40 dark:bg-red-300/15 dark:text-red-100"
-					>
-						{text.dbmlError}
-					</Badge>
-				{/if}
-			</div>
-
-			<div class="flex max-w-full items-center gap-2 overflow-x-auto pb-0.5">
-				<Button class="shrink-0" variant="outline" size="sm" onclick={startNew} disabled={isBusy}>
 					<FilePlus2 />
-					{text.new}
-				</Button>
-				<Button class="shrink-0" variant="outline" size="sm" onclick={openFile} disabled={isBusy}>
-					<FolderOpen />
-					{text.open}
-				</Button>
-				<Button class="shrink-0" size="sm" onclick={saveFile} disabled={!isEdited || isBusy}>
-					<Save />
-					{isBusy ? text.saving : text.save}
-				</Button>
-				<Button class="shrink-0" variant="outline" size="sm" onclick={saveFileAs} disabled={isBusy}>
-					<SaveAll />
-					{text.saveAs}
+					<span class="hidden xl:inline">{text.new}</span>
 				</Button>
 				<Button
-					class="shrink-0"
-					variant="outline"
+					variant="ghost"
+					size="sm"
+					onclick={openFile}
+					disabled={isBusy}
+					aria-label={text.open}
+				>
+					<FolderOpen />
+					<span class="hidden xl:inline">{text.open}</span>
+				</Button>
+				<Button
+					variant="ghost"
+					size="sm"
+					onclick={saveFileAs}
+					disabled={isBusy}
+					aria-label={text.saveAs}
+				>
+					<SaveAll />
+					<span class="hidden xl:inline">{text.saveAs}</span>
+				</Button>
+				<Button
+					variant="ghost"
 					size="icon"
 					onclick={exportFile}
 					disabled={isBusy}
 					aria-label={text.export}
+					title={text.export}
 				>
 					<Download />
 				</Button>
-				<button
-					bind:this={settingsButton}
-					type="button"
-					class="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-					onclick={() => (isSettingsOpen = true)}
-					aria-label={text.settings}
-				>
-					<Settings />
-				</button>
+				<span class="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true"></span>
 				<HelpTooltip {locale} />
+				{@render settingsTrigger()}
+				<Button
+					size="sm"
+					class="ml-1"
+					onclick={saveFile}
+					disabled={!isEdited || isBusy}
+					aria-keyshortcuts="Meta+S Control+S"
+				>
+					{isSaving ? text.saving : text.save}
+					<kbd
+						class="hidden rounded border border-primary-foreground/25 px-1 font-sans text-[10px] leading-4 opacity-80 sm:inline"
+						>{shortcutLabel}</kbd
+					>
+				</Button>
 			</div>
 		</header>
 
-		{#if errorMessage}
-			<div class="border-b border-destructive/40 bg-destructive/10 px-4 py-2">
-				<Alert
-					variant="destructive"
-					class="border-destructive/50 bg-background text-foreground"
-				>
-					<AlertDescription class="flex items-center justify-between gap-4">
-						<span>{errorMessage}</span>
-						<button
-							type="button"
-							onclick={() => (errorMessage = null)}
-							class="rounded p-1 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-							aria-label={text.closeError}
-						>
-							<X class="size-4" />
-						</button>
-					</AlertDescription>
-				</Alert>
-			</div>
-		{/if}
+		{@render errorBanner()}
 
 		{#if !validation.valid}
 			<div
-				class="border-b border-amber-600/40 bg-amber-100 px-4 py-2 text-sm text-amber-950 dark:border-amber-300/40 dark:bg-amber-300/15 dark:text-amber-100"
+				class="border-b border-warning/35 bg-warning/10 px-4 py-2 font-mono text-xs text-foreground"
 				role="alert"
 				aria-live="assertive"
 			>
@@ -399,47 +388,47 @@ Table users {
 			</div>
 		{/if}
 
-		<nav class="flex gap-2 border-b border-border p-2 md:hidden" aria-label={text.viewMode}>
-			<button
-				type="button"
-				aria-pressed={activePanel === 'editor'}
-				onclick={() => (activePanel = 'editor')}
-				class="rounded px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none {activePanel === 'editor'
-					? 'bg-primary font-medium text-primary-foreground'
-					: 'text-muted-foreground hover:bg-accent'}"
+		<div class="border-b border-border p-1.5 md:hidden">
+			<div
+				class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+				role="group"
+				aria-label={text.viewMode}
 			>
-				{text.editor}
-			</button>
-			<button
-				type="button"
-				aria-pressed={activePanel === 'diagram'}
-				onclick={() => (activePanel = 'diagram')}
-				class="rounded px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none {activePanel === 'diagram'
-					? 'bg-primary font-medium text-primary-foreground'
-					: 'text-muted-foreground hover:bg-accent'}"
-			>
-				{text.diagram}
-			</button>
-		</nav>
-		<div class="flex min-h-0 flex-1 overflow-hidden">
-			<section
-				class="h-full w-full border-r border-border md:block md:w-1/2 {activePanel === 'editor'
-					? ''
-					: 'hidden'}"
-			>
-				<DbmlCodeEditor value={content} onchange={(value) => (content = value)} darkMode={isDark} />
-			</section>
-			<section
-				class="h-full w-full md:block md:w-1/2 {activePanel === 'diagram' ? '' : 'hidden'}"
-			>
+				{#each [{ panel: 'editor', label: text.editor }, { panel: 'diagram', label: text.diagram }] as const as option (option.panel)}
+					<button
+						type="button"
+						aria-pressed={activePanel === option.panel}
+						onclick={() => (activePanel = option.panel)}
+						class="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-xs"
+					>
+						{option.label}
+					</button>
+				{/each}
+			</div>
+		</div>
+
+		<SplitPane
+			ratio={splitRatio}
+			onratiochange={changeSplitRatio}
+			separatorLabel={text.resizePanes}
+			mobilePane={activePanel === 'editor' ? 'start' : 'end'}
+		>
+			{#snippet start()}
+				<DbmlCodeEditor
+					value={content}
+					onchange={(value) => (content = value)}
+					label={text.editor}
+				/>
+			{/snippet}
+			{#snippet end()}
 				<DbmlDiagram
 					dbml={content}
 					onchange={(value) => (content = value)}
 					darkMode={isDark}
 					{locale}
 				/>
-			</section>
-		</div>
+			{/snippet}
+		</SplitPane>
 	</main>
 {/if}
 

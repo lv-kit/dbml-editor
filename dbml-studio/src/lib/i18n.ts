@@ -53,7 +53,15 @@ export const messages = {
 		moveCanvas: 'キャンバス移動',
 		moveCanvasDescription: '中クリック or Shift + 左クリック + ドラッグ',
 		zoom: 'ズーム',
-		zoomDescription: 'Ctrl/Cmd + スクロール'
+		zoomDescription: 'Ctrl/Cmd + スクロール',
+		zoomControls: 'ズーム操作',
+		zoomIn: '拡大',
+		zoomOut: '縮小',
+		resetZoom: '表示をリセット',
+		saved: '保存済み',
+		resizePanes: 'エディタとダイアグラムの幅を調整',
+		saveShortcut: '保存',
+		saveShortcutDescription: 'Cmd/Ctrl + S'
 	},
 	en: {
 		newDbmlComment: 'Create a new DBML schema',
@@ -66,7 +74,8 @@ export const messages = {
 		diagram: 'Diagram',
 		editor: 'Code',
 		viewMode: 'View mode',
-		diagramKeyboardHelp: 'Use arrow keys to select tables, Delete to remove one, and Escape to clear the selection.',
+		diagramKeyboardHelp:
+			'Use arrow keys to select tables, Delete to remove one, and Escape to clear the selection.',
 		selected: 'Selected',
 		emptyDiagram: 'Enter DBML to display the diagram',
 		appName: 'DBML Studio',
@@ -103,7 +112,15 @@ export const messages = {
 		moveCanvas: 'Move canvas',
 		moveCanvasDescription: 'Middle-click or Shift + left-click and drag',
 		zoom: 'Zoom',
-		zoomDescription: 'Ctrl/Cmd + scroll'
+		zoomDescription: 'Ctrl/Cmd + scroll',
+		zoomControls: 'Zoom controls',
+		zoomIn: 'Zoom in',
+		zoomOut: 'Zoom out',
+		resetZoom: 'Reset view',
+		saved: 'Saved',
+		resizePanes: 'Resize editor and diagram',
+		saveShortcut: 'Save',
+		saveShortcutDescription: 'Cmd/Ctrl + S'
 	},
 	es: {
 		newDbmlComment: 'Crea un nuevo esquema DBML',
@@ -116,7 +133,8 @@ export const messages = {
 		diagram: 'Diagrama',
 		editor: 'Código',
 		viewMode: 'Modo de vista',
-		diagramKeyboardHelp: 'Usa las flechas para seleccionar tablas, Delete para eliminar una y Escape para quitar la selección.',
+		diagramKeyboardHelp:
+			'Usa las flechas para seleccionar tablas, Delete para eliminar una y Escape para quitar la selección.',
 		selected: 'Seleccionado',
 		emptyDiagram: 'Introduce DBML para mostrar el diagrama',
 		appName: 'DBML Studio',
@@ -153,7 +171,15 @@ export const messages = {
 		moveCanvas: 'Mover lienzo',
 		moveCanvasDescription: 'Clic central o Mayús + clic izquierdo y arrastra',
 		zoom: 'Zoom',
-		zoomDescription: 'Ctrl/Cmd + desplazamiento'
+		zoomDescription: 'Ctrl/Cmd + desplazamiento',
+		zoomControls: 'Controles de zoom',
+		zoomIn: 'Acercar',
+		zoomOut: 'Alejar',
+		resetZoom: 'Restablecer vista',
+		saved: 'Guardado',
+		resizePanes: 'Ajustar el ancho del editor y el diagrama',
+		saveShortcut: 'Guardar',
+		saveShortcutDescription: 'Cmd/Ctrl + S'
 	}
 } satisfies Record<Locale, Record<string, string>>;
 

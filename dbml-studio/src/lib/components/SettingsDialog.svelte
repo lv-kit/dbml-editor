@@ -110,9 +110,13 @@
 				</select>
 				</div>
 
-				<fieldset class="flex min-h-28 items-center justify-between gap-6 py-5">
-					<legend class="text-sm font-medium">{text.theme}</legend>
-					<div class="inline-flex rounded-xl bg-muted p-1" role="radiogroup" aria-label={text.theme}>
+				<div class="flex min-h-28 items-center justify-between gap-6 py-5">
+					<span id="settings-theme-label" class="text-sm font-medium">{text.theme}</span>
+					<div
+						class="inline-flex rounded-xl bg-muted p-1"
+						role="radiogroup"
+						aria-labelledby="settings-theme-label"
+					>
 						{#each themeOptions as option}
 							{@const Icon = option.icon}
 							<label
@@ -132,7 +136,7 @@
 							</label>
 						{/each}
 					</div>
-				</fieldset>
+				</div>
 			</div>
 		</section>
 	</div>

@@ -20,6 +20,8 @@
 		TableHeader,
 		TableRow
 	} from '$lib/components/ui/table';
+	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { UserPlus, Users } from '@lucide/svelte';
 
 	let { data, form } = $props();
 
@@ -52,134 +54,130 @@
 	}
 </script>
 
-<div class="min-h-screen bg-gray-50 p-8 dark:bg-gray-900">
-	<div class="mx-auto max-w-3xl">
-		<div class="mb-6 flex items-center gap-4">
-			<a
-				href="/organizations"
-				class="text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-				>← 組織一覧</a
-			>
-			<h1 class="text-2xl font-bold text-gray-800 dark:text-gray-100">
-				{data.org?.name ?? '組織'} - メンバー管理
-			</h1>
-		</div>
+<main class="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
+	<PageHeader
+		title="{data.org?.name ?? '組織'} - メンバー管理"
+		description="組織のメンバーと権限を管理します。"
+		breadcrumbs={[{ href: '/organizations', label: '組織一覧' }]}
+	>
+		{#snippet actions()}
+			{#if data.org && isManager && !showAddForm}
+				<Button type="button" data-testid="add-member-button" onclick={() => (showAddForm = true)}>
+					<UserPlus aria-hidden="true" />メンバーを追加
+				</Button>
+			{/if}
+		{/snippet}
+	</PageHeader>
 
+	<div class="mt-8 space-y-6">
 		{#if data.error}
-			<Alert variant="destructive" class="mb-4">
+			<Alert variant="destructive">
 				<AlertDescription>{data.error}</AlertDescription>
 			</Alert>
 		{/if}
 
 		{#if form?.error}
-			<Alert variant="destructive" class="mb-4">
+			<Alert variant="destructive">
 				<AlertDescription>{form.error}</AlertDescription>
 			</Alert>
 		{/if}
 
 		{#if form?.success}
-			<Alert variant="success" class="mb-4">
+			<Alert variant="success">
 				<AlertDescription>操作が完了しました</AlertDescription>
 			</Alert>
 		{/if}
 
 		{#if data.org}
-			{#if isManager}
-				<div class="mb-6">
-					{#if !showAddForm}
-						<Button
-							type="button"
-							data-testid="add-member-button"
-							onclick={() => (showAddForm = true)}
+			{#if isManager && showAddForm}
+				<Card data-testid="add-member-form">
+					<CardHeader>
+						<CardTitle class="text-base">メンバーを追加</CardTitle>
+					</CardHeader>
+					<CardContent class="pt-0">
+						<form
+							method="POST"
+							action="?/add"
+							class="space-y-4"
+							use:enhance={() => {
+								return async ({ update }) => {
+									await update();
+									if (form?.success) resetForm();
+								};
+							}}
 						>
-							メンバーを追加
-						</Button>
-					{:else}
-						<Card data-testid="add-member-form">
-							<CardHeader>
-								<CardTitle>メンバーを追加</CardTitle>
-							</CardHeader>
-							<CardContent>
-								<form
-									method="POST"
-									action="?/add"
-									use:enhance={() => {
-										return async ({ update }) => {
-											await update();
-											if (form?.success) resetForm();
-										};
-									}}
+							<div class="grid gap-4 sm:grid-cols-2">
+								<div class="space-y-1.5">
+									<Label for="name">名前 <span class="text-destructive">*</span></Label>
+									<Input
+										id="name"
+										name="name"
+										type="text"
+										value={newName}
+										oninput={(e) => (newName = (e.target as HTMLInputElement).value)}
+										required
+										placeholder="例: 田中太郎"
+									/>
+								</div>
+
+								<div class="space-y-1.5">
+									<Label for="email">メールアドレス <span class="text-destructive">*</span></Label>
+									<Input
+										id="email"
+										name="email"
+										type="email"
+										value={newEmail}
+										oninput={(e) => (newEmail = (e.target as HTMLInputElement).value)}
+										required
+										placeholder="例: tanaka@example.com"
+									/>
+								</div>
+							</div>
+
+							<div class="space-y-1.5">
+								<Label for="role">権限</Label>
+								<select
+									id="role"
+									name="role"
+									bind:value={newRole}
+									aria-describedby="role-help"
+									class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 								>
-									<div class="mb-3">
-										<Label for="name" class="mb-1 block">
-											名前 <span class="text-red-500">*</span>
-										</Label>
-										<Input
-											id="name"
-											name="name"
-											type="text"
-											value={newName}
-											oninput={(e) => (newName = (e.target as HTMLInputElement).value)}
-											required
-											placeholder="例: 田中太郎"
-										/>
-									</div>
+									<option value="member">メンバー</option>
+									<option value="admin" disabled>管理者（メール確認後に設定）</option>
+									{#if currentUserRole === 'owner'}
+										<option value="owner" disabled>オーナー（メール確認後に設定）</option>
+									{/if}
+								</select>
+								<p id="role-help" class="text-xs text-muted-foreground">
+									管理者・オーナー権限は、招待先がメールを確認した後に設定できます。
+								</p>
+							</div>
 
-									<div class="mb-3">
-										<Label for="email" class="mb-1 block">
-											メールアドレス <span class="text-red-500">*</span>
-										</Label>
-										<Input
-											id="email"
-											name="email"
-											type="email"
-											value={newEmail}
-											oninput={(e) => (newEmail = (e.target as HTMLInputElement).value)}
-											required
-											placeholder="例: tanaka@example.com"
-										/>
-									</div>
-
-									<div class="mb-4">
-										<Label for="role" class="mb-1 block">権限</Label>
-										<select
-											id="role"
-											name="role"
-											bind:value={newRole}
-											class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-										>
-											<option value="member">メンバー</option>
-											<option value="admin" disabled>管理者（メール確認後に設定）</option>
-											{#if currentUserRole === 'owner'}
-												<option value="owner" disabled>オーナー（メール確認後に設定）</option>
-											{/if}
-										</select>
-										<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-											管理者・オーナー権限は、招待先がメールを確認した後に設定できます。
-										</p>
-									</div>
-
-									<div class="flex gap-3">
-										<Button type="submit">追加</Button>
-										<Button type="button" variant="outline" onclick={() => (showAddForm = false)}>
-											キャンセル
-										</Button>
-									</div>
-								</form>
-							</CardContent>
-						</Card>
-					{/if}
-				</div>
+							<div class="flex justify-end gap-2 border-t border-border pt-4">
+								<Button type="button" variant="outline" onclick={() => (showAddForm = false)}>
+									キャンセル
+								</Button>
+								<Button type="submit">追加</Button>
+							</div>
+						</form>
+					</CardContent>
+				</Card>
 			{/if}
 
 			{#if data.members.length === 0}
 				<div
-					class="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-white p-16 dark:border-gray-600 dark:bg-gray-800"
+					class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 py-16 text-center"
 				>
-					<p class="text-gray-500 dark:text-gray-400">メンバーがいません</p>
+					<span
+						class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+					>
+						<Users class="size-5" aria-hidden="true" />
+					</span>
+					<p class="mt-4 text-sm text-muted-foreground">メンバーがいません</p>
 				</div>
 			{:else}
-				<Card>
+				<Card class="overflow-hidden">
 					<Table data-testid="members-table">
 						<TableHeader>
 							<TableRow>
@@ -194,13 +192,13 @@
 						<TableBody>
 							{#each data.members as member (member.id)}
 								<TableRow data-testid="member-row">
-									<TableCell class="px-5 py-3">
+									<TableCell class="px-5 py-3 font-medium">
 										{member.name}
 										{#if member.id === data.currentUser?.id}
-											<span class="ml-1 text-xs text-gray-400">(自分)</span>
+											<span class="ml-1 text-xs font-normal text-muted-foreground">(自分)</span>
 										{/if}
 									</TableCell>
-									<TableCell class="px-5 py-3 text-gray-600 dark:text-gray-400">
+									<TableCell class="px-5 py-3 text-muted-foreground">
 										{member.email}
 									</TableCell>
 									<TableCell class="px-5 py-3">
@@ -209,9 +207,10 @@
 												<input type="hidden" name="targetUserId" value={member.id} />
 												<select
 													name="role"
+													aria-label="{member.name}の権限"
 													data-testid="role-select-{member.id}"
 													onchange={(e) => e.currentTarget.form?.requestSubmit()}
-													class="rounded border border-gray-300 px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+													class="h-8 min-w-28 rounded-md border border-input bg-background pr-8 pl-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 												>
 													<option value="member" selected={member.role === 'member'}
 														>メンバー</option
@@ -246,7 +245,7 @@
 														variant="ghost"
 														size="sm"
 														data-testid="remove-member-{member.id}"
-														class="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-900/30"
+														class="text-destructive hover:bg-destructive/10 hover:text-destructive"
 													>
 														削除
 													</Button>
@@ -262,4 +261,4 @@
 			{/if}
 		{/if}
 	</div>
-</div>
+</main>

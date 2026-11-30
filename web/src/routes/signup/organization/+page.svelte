@@ -5,6 +5,8 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { Alert, AlertDescription } from '$lib/components/ui/alert';
+	import AuthShell from '$lib/components/AuthShell.svelte';
+	import { ArrowLeft } from '@lucide/svelte';
 
 	let { form } = $props();
 
@@ -41,73 +43,77 @@
 	}
 </script>
 
-<div class="flex min-h-screen flex-col items-center justify-center bg-gray-50">
-	<div class="w-full max-w-md">
-		<div class="mb-6">
-			<a href="/signup" class="text-sm text-gray-500 hover:text-gray-700">← 利用形態の選択に戻る</a>
-			<h1 class="mt-2 text-2xl font-bold text-gray-800">法人情報の入力</h1>
-			<p class="mt-1 text-sm text-gray-500">組織の情報を入力してください</p>
-		</div>
+<AuthShell title="法人情報の入力" description="組織の情報を入力してください">
+	<ol aria-label="登録ステップ" class="mb-6 flex items-center justify-center gap-2 text-xs">
+		<li class="flex items-center gap-2" aria-current="step">
+			<span
+				class="inline-flex size-6 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground"
+				>1</span
+			>
+			<span class="font-medium text-foreground"
+				>法人情報
+				<span class="sr-only">（現在のステップ）</span>
+			</span>
+			<span aria-hidden="true" class="h-px w-8 bg-border"></span>
+		</li>
+		<li class="flex items-center gap-2">
+			<span
+				class="inline-flex size-6 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground"
+				>2</span
+			>
+			<span class="text-muted-foreground">アカウント情報 </span>
+		</li>
+	</ol>
 
-		<Card>
-			<CardContent class="p-6">
-				{#if form?.error}
-					<Alert variant="destructive" class="mb-4">
-						<AlertDescription>{form.error}</AlertDescription>
-					</Alert>
-				{/if}
+	<a
+		href="/signup"
+		class="mb-4 inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+	>
+		<ArrowLeft class="size-3.5" aria-hidden="true" />利用形態の選択に戻る
+	</a>
 
-				<form method="POST" use:enhance>
-					<div class="mb-4">
-						<Label for="name" class="mb-1 block">
-							組織名 <span class="text-red-500">*</span>
-						</Label>
-						<Input
-							id="name"
-							name="name"
-							type="text"
-							value={nameInput}
-							oninput={onNameInput}
-							required
-							placeholder="例: Acme Corporation"
-						/>
-					</div>
+	<Card>
+		<CardContent class="p-6">
+			{#if form?.error}
+				<Alert variant="destructive" class="mb-4">
+					<AlertDescription>{form.error}</AlertDescription>
+				</Alert>
+			{/if}
 
-					<div class="mb-6">
-						<Label for="slug" class="mb-1 block">
-							スラッグ <span class="text-red-500">*</span>
-						</Label>
-						<Input
-							id="slug"
-							name="slug"
-							type="text"
-							value={slug}
-							oninput={onSlugInput}
-							required
-							placeholder="例: acme-corporation"
-							class="font-mono"
-						/>
-						<p class="mt-1 text-xs text-gray-400">半角英数字とハイフンのみ使用できます</p>
-					</div>
+			<form method="POST" use:enhance class="space-y-4">
+				<div class="space-y-1.5">
+					<Label for="name">組織名 <span class="text-destructive">*</span></Label>
+					<Input
+						id="name"
+						name="name"
+						type="text"
+						value={nameInput}
+						oninput={onNameInput}
+						required
+						placeholder="例: Acme Corporation"
+					/>
+				</div>
 
-					<Button type="submit" class="w-full">次へ</Button>
-				</form>
-			</CardContent>
-		</Card>
+				<div class="space-y-1.5">
+					<Label for="slug">スラッグ <span class="text-destructive">*</span></Label>
+					<Input
+						id="slug"
+						name="slug"
+						type="text"
+						value={slug}
+						oninput={onSlugInput}
+						required
+						placeholder="例: acme-corporation"
+						class="font-mono"
+						aria-describedby="slug-help"
+					/>
+					<p id="slug-help" class="text-xs text-muted-foreground">
+						半角英数字とハイフンのみ使用できます
+					</p>
+				</div>
 
-		<div class="mt-4 flex justify-center">
-			<div class="flex items-center gap-2 text-xs text-gray-400">
-				<span class="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-white"
-					>1</span
-				>
-				<span>法人情報</span>
-				<span class="mx-1">→</span>
-				<span
-					class="flex h-6 w-6 items-center justify-center rounded-full bg-gray-200 text-gray-500"
-					>2</span
-				>
-				<span>アカウント情報</span>
-			</div>
-		</div>
-	</div>
-</div>
+				<Button type="submit" class="mt-2 w-full">次へ</Button>
+			</form>
+		</CardContent>
+	</Card>
+</AuthShell>

@@ -8,6 +8,8 @@
 		type DiagramTable,
 		type ParsedDiagram
 	} from './dbml-diagram-parser';
+	import { diagramPalette, zoomPercent, zoomViewBox } from './diagram-palette';
+	import { Maximize, Minus, Plus } from '@lucide/svelte';
 
 	interface Props {
 		dbml: string;
@@ -16,6 +18,7 @@
 	}
 
 	let { dbml, onchange, darkMode = false }: Props = $props();
+	const instanceId = $props.id();
 
 	interface NoteTooltip {
 		table: string;
@@ -36,29 +39,7 @@
 		note: '#e2e8f0'
 	};
 
-	// Colors that change based on dark mode
-	let colors = $derived({
-		canvasBg: darkMode ? '#0f172a' : 'white',
-		tableBg: darkMode ? '#1e293b' : 'white',
-		tableBorder: darkMode ? '#475569' : '#e2e8f0',
-		tableShadow: darkMode ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.08)',
-		refLine: darkMode ? '#64748b' : '#94a3b8',
-		rowSeparator: darkMode ? '#334155' : '#f1f5f9',
-		fieldName: darkMode ? '#cbd5e1' : '#475569',
-		pkFieldName: darkMode ? '#e2e8f0' : '#334155',
-		fieldType: darkMode ? '#64748b' : '#94a3b8',
-		pkColor: '#f59e0b',
-		dot: darkMode ? '#64748b' : '#cbd5e1',
-		dotStroke: darkMode ? '#1e293b' : 'white',
-		noteDot: '#fbbf24',
-		noteBg: darkMode ? '#1c1406' : '#fef9c3',
-		noteBorder: darkMode ? '#ca8a04' : '#fbbf24',
-		noteAccent: darkMode ? '#ca8a04' : '#fbbf24',
-		noteShadow: darkMode ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.06)',
-		noteLabel: darkMode ? '#fde68a' : '#b45309',
-		noteText: darkMode ? '#fef3c7' : '#78350f',
-		emptyText: darkMode ? '#475569' : '#9ca3af'
-	});
+	let colors = $derived(diagramPalette(darkMode));
 
 	// Custom table positions (overrides grid layout when dragged)
 	let tablePositions: Record<string, { x: number; y: number }> = $state({});
@@ -254,6 +235,29 @@
 			y: viewBox.y + ((clientY - rect.top) / rect.height) * viewBox.h
 		};
 	}
+
+	function zoomFromControls(factor: number) {
+		viewBox = zoomViewBox(viewBox, factor, containerEl?.clientWidth ?? 0);
+	}
+
+	function resetView() {
+		if (!containerEl) return;
+		viewBox = { x: 0, y: 0, w: containerEl.clientWidth, h: containerEl.clientHeight };
+	}
+
+	let zoomLevel = $derived(zoomPercent(viewBox, containerEl?.clientWidth ?? 0));
+
+	// The dot grid follows panning and zooming so the canvas feels anchored.
+	let canvasStyle = $derived.by(() => {
+		const pixelsPerUnit = viewBox.w > 0 ? (containerEl?.clientWidth ?? viewBox.w) / viewBox.w : 1;
+		const gridSize = 20 * pixelsPerUnit;
+		return [
+			`background-color: ${colors.canvasBg}`,
+			`background-image: radial-gradient(${colors.canvasDot} 1px, transparent 1px)`,
+			`background-size: ${gridSize}px ${gridSize}px`,
+			`background-position: ${-viewBox.x * pixelsPerUnit}px ${-viewBox.y * pixelsPerUnit}px`
+		].join('; ');
+	});
 
 	function handleWheel(e: WheelEvent) {
 		e.preventDefault();
@@ -645,6 +649,8 @@
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
+		// Keys pressed on the zoom controls belong to those buttons, not to table navigation.
+		if (e.target instanceof HTMLElement && e.target.closest('button')) return;
 		if (containerEl?.contains(document.activeElement) && parsed.tables.length > 0) {
 			const navigationKeys = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'];
 			if (navigationKeys.includes(e.key)) {
@@ -711,8 +717,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
 	bind:this={containerEl}
-	class="relative h-full w-full overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset"
-	style="background-color: {colors.canvasBg}"
+	class="relative h-full w-full overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+	style={canvasStyle}
 	role="application"
 	tabindex="0"
 	aria-label="DBMLダイアグラム"
@@ -740,7 +746,7 @@
 			data-testid="diagram-parse-warning"
 			role="alert"
 			aria-live="assertive"
-			class="absolute top-3 right-3 z-10 max-w-72 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 shadow-sm dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-300"
+			class="absolute top-3 right-3 z-10 max-w-72 rounded-md border border-warning/40 bg-popover px-3 py-2 text-xs text-warning shadow-sm"
 		>
 			<div class="font-semibold">Parse error</div>
 			<div class="mt-1 line-clamp-3">{parsed.error}</div>
@@ -797,7 +803,7 @@
 					<path
 						d={path}
 						fill="none"
-						stroke={isSelected ? '#3b82f6' : colors.refLine}
+						stroke={isSelected ? colors.selection : colors.refLine}
 						stroke-width={isSelected ? 2.5 : 1.5}
 						style="pointer-events: none"
 					/>
@@ -819,7 +825,7 @@
 			{/if}
 
 			<!-- Tables -->
-			{#each parsed.tables as table}
+			{#each parsed.tables as table, tableIndex}
 				{@const isTableSelected = selection?.type === 'table' && selection.tableName === table.name}
 				<g>
 					<!-- Shadow -->
@@ -828,7 +834,7 @@
 						y={table.y + 2}
 						width={table.width}
 						height={table.height}
-						rx="4"
+						rx="6"
 						fill={colors.tableShadow}
 					/>
 
@@ -838,45 +844,56 @@
 						y={table.y}
 						width={table.width}
 						height={table.height}
-						rx="4"
+						rx="6"
 						fill={colors.tableBg}
 						stroke={isTableSelected
-							? '#3b82f6'
+							? colors.selection
 							: draggingTable === table.name && hasDragged
-								? '#3b82f6'
+								? colors.selection
 								: colors.tableBorder}
 						stroke-width={isTableSelected || (draggingTable === table.name && hasDragged) ? 2 : 1}
 					/>
 
 					<!-- Header (draggable / clickable for selection) -->
-					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<rect
-						x={table.x}
-						y={table.y}
-						width={table.width}
-						height={HEADER_HEIGHT}
-						rx="4"
-						fill={table.headerColor}
-						style="cursor: grab"
-						onmousedown={(e) => handleTableHeaderMouseDown(e, table.name)}
-					/>
-					<rect
-						x={table.x}
-						y={table.y + HEADER_HEIGHT - 4}
-						width={table.width}
-						height="4"
-						fill={table.headerColor}
-						style="cursor: grab"
-						onmousedown={(e) => handleTableHeaderMouseDown(e, table.name)}
+					<clipPath id="{instanceId}-table-clip-{tableIndex}">
+						<rect x={table.x} y={table.y} width={table.width} height={table.height} rx="6" />
+					</clipPath>
+					<g clip-path="url(#{instanceId}-table-clip-{tableIndex})">
+						<!-- svelte-ignore a11y_no_static_element_interactions -->
+						<rect
+							x={table.x}
+							y={table.y}
+							width={table.width}
+							height={HEADER_HEIGHT}
+							fill={colors.tableHeaderBg}
+							style="cursor: grab"
+							onmousedown={(e) => handleTableHeaderMouseDown(e, table.name)}
+						/>
+						<rect
+							x={table.x}
+							y={table.y}
+							width={table.width}
+							height="3"
+							fill={table.headerColor}
+							style="pointer-events: none"
+						/>
+					</g>
+					<line
+						x1={table.x}
+						y1={table.y + HEADER_HEIGHT - 0.5}
+						x2={table.x + table.width}
+						y2={table.y + HEADER_HEIGHT - 0.5}
+						stroke={colors.tableBorder}
+						style="pointer-events: none"
 					/>
 
 					<!-- Table name -->
 					<text
-						x={table.x + 10}
-						y={table.y + HEADER_HEIGHT / 2 + 1}
-						fill="white"
+						x={table.x + 12}
+						y={table.y + HEADER_HEIGHT / 2 + 2}
+						fill={colors.tableName}
 						font-size="13"
-						font-weight="bold"
+						font-weight="600"
 						dominant-baseline="middle"
 						style="pointer-events: none"
 					>
@@ -950,11 +967,11 @@
 							cy={fy + ROW_HEIGHT / 2}
 							r="4"
 							fill={isFieldSelected
-								? '#3b82f6'
+								? colors.selection
 								: isHovered
-									? '#3b82f6'
+									? colors.selection
 									: isConnectSource
-										? '#3b82f6'
+										? colors.selection
 										: colors.dot}
 							stroke={colors.dotStroke}
 							stroke-width="1.5"
@@ -967,11 +984,11 @@
 							cy={fy + ROW_HEIGHT / 2}
 							r="4"
 							fill={isFieldSelected
-								? '#3b82f6'
+								? colors.selection
 								: isHovered
-									? '#3b82f6'
+									? colors.selection
 									: isConnectSource
-										? '#3b82f6'
+										? colors.selection
 										: colors.dot}
 							stroke={colors.dotStroke}
 							stroke-width="1.5"
@@ -1190,5 +1207,48 @@
 				</g>
 			{/if}
 		</svg>
+	{/if}
+	{#if parsed.tables.length > 0}
+		<!-- Pointer events are stopped here so the canvas does not start panning under the controls. -->
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div
+			class="absolute right-3 bottom-3 z-10 flex items-center gap-0.5 rounded-lg border border-border bg-popover p-0.5 text-popover-foreground shadow-sm"
+			role="group"
+			aria-label={'ズーム操作'}
+			onmousedown={(e) => e.stopPropagation()}
+			onwheel={(e) => e.stopPropagation()}
+		>
+			<button
+				type="button"
+				class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				onclick={() => zoomFromControls(1.25)}
+				aria-label={'縮小'}
+				title={'縮小'}
+			>
+				<Minus class="size-4" />
+			</button>
+			<span class="w-11 text-center font-mono text-xs text-muted-foreground tabular-nums"
+				>{zoomLevel}%</span
+			>
+			<button
+				type="button"
+				class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				onclick={() => zoomFromControls(0.8)}
+				aria-label={'拡大'}
+				title={'拡大'}
+			>
+				<Plus class="size-4" />
+			</button>
+			<span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
+			<button
+				type="button"
+				class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				onclick={resetView}
+				aria-label={'表示をリセット'}
+				title={'表示をリセット'}
+			>
+				<Maximize class="size-4" />
+			</button>
+		</div>
 	{/if}
 </div>
