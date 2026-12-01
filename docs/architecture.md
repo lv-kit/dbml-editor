@@ -22,7 +22,7 @@
 |---|---|
 | フレームワーク | SvelteKit 2 / Svelte 5、`@sveltejs/adapter-static`（SPA、`ssr = false`） |
 | デスクトップ | Tauri 2（Rust） |
-| Tauri プラグイン | `dialog` / `fs` / `opener` |
+| Tauri プラグイン | `dialog` / `fs` |
 | UI | Tailwind CSS 4 + shadcn、`@lucide/svelte` |
 | エディタ / DBML | CodeMirror 6、`@dbml/core` |
 | i18n | 自前実装（`src/lib/i18n.ts`） |

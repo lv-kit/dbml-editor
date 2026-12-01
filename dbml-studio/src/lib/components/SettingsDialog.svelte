@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Laptop, Moon, Sun, X } from '@lucide/svelte';
-	import { LOCALES, messages, type Locale } from '$lib/i18n';
-	import { type ThemePreference } from '$lib/theme';
+	import { isLocale, LOCALES, messages, type Locale } from '$lib/i18n';
+	import { isThemePreference, type ThemePreference } from '$lib/theme';
 
 	interface Props {
 		locale: Locale;
@@ -59,12 +59,14 @@
 		}
 	}
 
-	function changeLocale(event: Event) {
-		onlocalechange((event.currentTarget as HTMLSelectElement).value as Locale);
+	function changeLocale(event: Event & { currentTarget: HTMLSelectElement }) {
+		const { value } = event.currentTarget;
+		if (isLocale(value)) onlocalechange(value);
 	}
 
-	function changeTheme(event: Event) {
-		onthemechange((event.currentTarget as HTMLInputElement).value as ThemePreference);
+	function changeTheme(event: Event & { currentTarget: HTMLInputElement }) {
+		const { value } = event.currentTarget;
+		if (isThemePreference(value)) onthemechange(value);
 	}
 </script>
 
@@ -98,16 +100,16 @@
 			<div class="divide-y divide-border border-y border-border">
 				<div class="flex min-h-28 items-center justify-between gap-6 py-5">
 					<label class="text-sm font-medium" for="settings-locale">{text.language}</label>
-				<select
-					id="settings-locale"
-					class="h-10 min-w-44 rounded-md border border-input bg-background px-3 text-sm"
-					value={locale}
-					onchange={changeLocale}
-				>
-					{#each LOCALES as supportedLocale}
-						<option value={supportedLocale}>{messages[supportedLocale].languageName}</option>
-					{/each}
-				</select>
+					<select
+						id="settings-locale"
+						class="h-10 min-w-44 rounded-md border border-input bg-background px-3 text-sm"
+						value={locale}
+						onchange={changeLocale}
+					>
+						{#each LOCALES as supportedLocale (supportedLocale)}
+							<option value={supportedLocale}>{messages[supportedLocale].languageName}</option>
+						{/each}
+					</select>
 				</div>
 
 				<div class="flex min-h-28 items-center justify-between gap-6 py-5">
@@ -117,7 +119,7 @@
 						role="radiogroup"
 						aria-labelledby="settings-theme-label"
 					>
-						{#each themeOptions as option}
+						{#each themeOptions as option (option.preference)}
 							{@const Icon = option.icon}
 							<label
 								class="cursor-pointer rounded-lg p-2 text-muted-foreground transition-colors hover:text-foreground has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow-sm"

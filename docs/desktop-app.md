@@ -14,16 +14,16 @@
 | ビルド出力 | `../build` を `frontendDist` として参照 |
 | CSP | 未設定（`null`） |
 
-Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `opener` プラグインを登録するだけで、独自コマンドは実装していない。
+Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` プラグインを登録するだけで、独自コマンドは実装していない。
 
 ### Tauri 権限（`src-tauri/capabilities/default.json`）
 
 `main` ウィンドウに対して以下を許可する。
 
 - `core:default`
+- `core:window:allow-destroy`（未保存確認を経てウィンドウを閉じるため）
 - `dialog:default`
 - `fs:default`, `fs:allow-read-text-file`, `fs:allow-write-text-file`
-- `opener:default`
 
 ファイルシステムへのアクセスはテキストファイルの読み書きに限定されている。
 
@@ -54,17 +54,30 @@ Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `opener` プラグイ�
 | 操作 | 振る舞い |
 |---|---|
 | 開く | ネイティブダイアログ（`.dbml` フィルタ、単一選択）→ `readTextFile`。キャンセル時は何もしない |
-| 保存 | 現在のパスがあればそこへ `writeTextFile`。パスが無ければ「名前を付けて保存」に委譲する |
-| 名前を付けて保存 | 保存ダイアログ（既定ファイル名は現在のファイル名）→ 書き込み。キャンセル時は何もしない |
-| エクスポート | 「名前を付けて保存」と同一動作 |
+| 保存 | 現在のパスがあれば、そのパスを変えずに `writeTextFile`。パスが無ければ「名前を付けて保存」に委譲する |
+| 名前を付けて保存 | 保存ダイアログ（既定ファイル名は現在のファイル名）→ 選択パスへ書き込み、作業中ファイルを選択パスに切り替える。キャンセル時は何もしない |
+| エクスポート | 保存ダイアログ（既定ファイル名は現在のファイル名）→ 選択パスへ現在の内容のコピーを書き込む。作業中ファイルのパス・ファイル名・保存状態は変えない。キャンセル時は何もしない |
 
-- 保存パスは `ensureDbmlExtension()` で **拡張子が `.dbml` でなければ付与** する
+- 書き込み先は保存ダイアログが返したパスそのもの。拡張子は補完しない
+- 保存ダイアログの既定ファイル名だけは `ensureDbmlExtension()` で拡張子が `.dbml` でなければ付与し、`.dbml` フィルタを指定する
 - ファイル名はパスの区切り（`/` と `\` の両方）で分解して末尾を取る。空なら `untitled.dbml`
 - 新規作成時のファイル名は `untitled.dbml`、パスは未設定
 
+### 未保存の変更の確認
+
+未保存の変更（`isEdited`）があるとき、次の操作の前に変更を破棄してよいか確認する。キャンセルすると操作を中止する。
+
+| 操作 | 確認方法 |
+|---|---|
+| 新規作成（開始画面・編集画面） | Tauri では警告種別のネイティブ確認ダイアログ、それ以外は `window.confirm` |
+| 開く（開始画面・編集画面） | 同上 |
+| ウィンドウを閉じる | Tauri では `onCloseRequested` でネイティブ確認ダイアログを出し、承認時のみ閉じる。それ以外は `beforeunload` でブラウザ標準の確認を出す |
+
+確認ダイアログの表示中は新規・開くなどのファイル操作を無効化する。Tauri で閉じる前の確認を登録できなかった場合は、その旨をエラーアラートに表示する。確認文言は現在のロケールに従う。
+
 ### Tauri 以外の実行環境（ブラウザで開発サーバを見る場合）
 
-`isTauri()` が偽のとき「開く」は非表示の `<input type="file" accept=".dbml,text/plain">` にフォールバックする。読み込んだ内容はパスなし（`path: null`）として扱うため、以後の「保存」は必ず「名前を付けて保存」になる。ネイティブダイアログ用の関数を非 Tauri 環境で直接呼ぶと `Tauri環境ではないため、ネイティブファイルダイアログを使用できません` を投げる。
+`isTauri()` が偽のとき「開く」は非表示の `<input type="file" accept=".dbml,text/plain">` にフォールバックする。読み込んだ内容はパスなし（`path: null`）として扱うため、以後の「保存」は必ず「名前を付けて保存」になる。保存・名前を付けて保存・エクスポートはネイティブダイアログとファイル書き込みを必要とするため、非 Tauri 環境ではネイティブ API を呼ばずに `Tauri環境ではないため、ネイティブファイルダイアログを使用できません` を投げ、共通ハンドラがエラーとして表示する。開く用のネイティブダイアログ関数を非 Tauri 環境で直接呼んだ場合も同じエラーを投げる。
 
 ### エラー表示
 
@@ -94,4 +107,4 @@ Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `opener` プラグイ�
 
 ## 検証
 
-`pnpm run check`（`svelte-kit sync` + `svelte-check`）、`pnpm run test`（Vitest）。ユニットテストは `dbml-validator` / `file-system` / `i18n` / `theme` / `dbml-diagram-parser` / `dbml-diagram-layout` に存在する。
+`pnpm run check`（`svelte-kit sync` + `svelte-check`）、`pnpm run test`（Vitest）。ユニットテストは `dbml-validator` / `file-system` / `unsaved-changes` / `i18n` / `theme` / `dbml-diagram-parser` / `dbml-diagram-layout` に存在する。

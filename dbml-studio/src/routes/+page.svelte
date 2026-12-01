@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import { ArrowLeft, Download, FilePlus2, FolderOpen, SaveAll, Settings, X } from '@lucide/svelte';
 	import DbmlCodeEditor from '$lib/components/DbmlCodeEditor.svelte';
 	import DbmlDiagram from '$lib/components/DbmlDiagram.svelte';
@@ -26,12 +27,14 @@
 		type ThemePreference
 	} from '$lib/theme';
 	import {
+		exportDbmlFile,
 		isTauriRuntime,
 		openDbmlFile,
 		readBrowserDbmlFile,
 		saveDbmlFile,
 		saveDbmlFileAs
 	} from '$lib/file-system';
+	import { confirmDiscardChanges } from '$lib/unsaved-changes';
 
 	let content = $state('');
 	let savedContent = $state('');
@@ -77,9 +80,57 @@
 			splitRatio = DEFAULT_SPLIT_RATIO;
 		}
 		shortcutLabel = saveShortcutLabel(navigator.platform);
+		const stopWatchingWindowClose = watchWindowClose();
 
-		return () => mediaQuery.removeEventListener('change', handleSystemThemeChange);
+		return () => {
+			mediaQuery.removeEventListener('change', handleSystemThemeChange);
+			stopWatchingWindowClose();
+		};
 	});
+
+	function watchWindowClose(): () => void {
+		if (!isTauriRuntime()) {
+			const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+				if (isEdited) event.preventDefault();
+			};
+			window.addEventListener('beforeunload', handleBeforeUnload);
+			return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+		}
+
+		let isDisposed = false;
+		let unlisten: (() => void) | null = null;
+		getCurrentWindow()
+			.onCloseRequested(async (event) => {
+				if (!(await confirmDiscardIfEdited())) event.preventDefault();
+			})
+			.then((stopListening) => {
+				if (isDisposed) stopListening();
+				else unlisten = stopListening;
+			})
+			.catch((error: unknown) => {
+				const message = error instanceof Error ? error.message : text.unknownError;
+				errorMessage = `${text.closeConfirmationUnavailable}: ${message}`;
+			});
+		return () => {
+			isDisposed = true;
+			unlisten?.();
+		};
+	}
+
+	async function confirmDiscardIfEdited(): Promise<boolean> {
+		if (!isEdited) return true;
+		return confirmDiscardChanges(text.discardChangesConfirm, text.unsavedChangesTitle);
+	}
+
+	async function confirmBeforeReplacingDocument(): Promise<boolean> {
+		if (isBusy) return false;
+		isBusy = true;
+		try {
+			return await confirmDiscardIfEdited();
+		} finally {
+			isBusy = false;
+		}
+	}
 
 	function applyDarkClass(dark: boolean) {
 		applyDarkMode(document.documentElement, dark);
@@ -134,7 +185,9 @@ Table users {
 `;
 	}
 
-	function startNew() {
+	async function startNew() {
+		if (!(await confirmBeforeReplacingDocument())) return;
+
 		content = initialDbml();
 		savedContent = '';
 		currentPath = null;
@@ -149,6 +202,8 @@ Table users {
 	}
 
 	async function openFile() {
+		if (!(await confirmBeforeReplacingDocument())) return;
+
 		if (!isTauriRuntime()) {
 			fileInput?.click();
 			return;
@@ -162,8 +217,8 @@ Table users {
 		}, text.fileOpenFailed);
 	}
 
-	async function handleBrowserFileSelect(event: Event) {
-		const input = event.currentTarget as HTMLInputElement;
+	async function handleBrowserFileSelect(event: Event & { currentTarget: HTMLInputElement }) {
+		const input = event.currentTarget;
 		const file = input.files?.[0];
 		input.value = '';
 		if (!file) return;
@@ -182,15 +237,17 @@ Table users {
 	}
 
 	async function saveFile() {
-		if (!currentPath) {
+		const path = currentPath;
+		if (!path) {
 			await saveFileAs();
 			return;
 		}
 
 		await runFileAction(async () => {
 			isSaving = true;
-			currentPath = await saveDbmlFile(currentPath!, content);
-			savedContent = content;
+			const savingContent = content;
+			await saveDbmlFile(path, savingContent);
+			savedContent = savingContent;
 		}, text.fileSaveFailed);
 	}
 
@@ -202,12 +259,14 @@ Table users {
 
 			currentPath = document.path;
 			currentFileName = document.fileName;
-			savedContent = content;
+			savedContent = document.content;
 		}, text.fileSaveFailed);
 	}
 
 	async function exportFile() {
-		await saveFileAs();
+		await runFileAction(async () => {
+			await exportDbmlFile(content, currentFileName);
+		}, text.fileSaveFailed);
 	}
 
 	async function runFileAction(action: () => Promise<void>, fallbackMessage: string) {
