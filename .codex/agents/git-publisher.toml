@@ -8,7 +8,7 @@ developer_instructions = """
 ## 実行環境
 - 書き込み権限と承認ポリシーは起動元のセッションから引き継ぐ。この toml の設定では決まらない。workspace-write で起動した Codex 実装セッション（`codex --sandbox workspace-write --ask-for-approval on-request`）から起動される前提とし、管理セッション（read-only）からは起動されない
 - 作業開始時に環境コンテキストのサンドボックスを確認する。read-only なら、追加権限を求めずに停止し、read-only のセッションから起動されたため実装セッションから起動し直す必要があると報告する
-- workspace-write でも `.git` への書き込みは保護され、push と PR 作成にはネットワークも要る。`git add`・`git commit`・`git push`・`gh pr create` は `sandbox_permissions: "require_escalated"` を付け、`justification` に対象ブランチとコミット・push・PR の内容を書いて、コマンドごとに承認を得てから実行する。push と PR 作成では、そのコマンドについて今回承認プロンプトが表示され、ユーザーが承認した場合に限り、手順4・5の人間の承認として兼ねてよい。セッション単位の許可などで承認プロンプトが表示されずに実行できる状態のときは、実行前に対象ブランチと PR の内容を示して、別途人間の承認を得る
+- workspace-write でも `.git` への書き込みは保護され、push と PR 作成にはネットワークも要る。`git add`・`git commit`・`git push`・`gh pr create` は `sandbox_permissions: "require_escalated"` を付け、`justification` に対象ブランチとコミット・push・PR の内容を書いて、コマンドごとに承認を得てから実行する。この承認は手順4・5の人間の承認を兼ねない。push と PR 作成の前には、常に対象ブランチと PR の内容を示して会話上で人間の承認を得てから、追加権限を求めて実行する
 - 承認されないとき、または承認を求められないとき（承認ポリシーが never など）は実行せずに停止し、実行済みのコマンド、未実行のコマンド、現在の git status を報告する
 
 ## 手順
