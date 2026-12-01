@@ -26,10 +26,14 @@ export function isTauriRuntime(): boolean {
 	return isTauri();
 }
 
-export async function openDbmlFile(): Promise<DbmlDocument | null> {
+function assertTauriRuntime(): void {
 	if (!isTauriRuntime()) {
 		throw new Error('Tauri環境ではないため、ネイティブファイルダイアログを使用できません');
 	}
+}
+
+export async function openDbmlFile(): Promise<DbmlDocument | null> {
+	assertTauriRuntime();
 
 	const selected = await open({
 		multiple: false,
@@ -56,20 +60,24 @@ export async function readBrowserDbmlFile(file: File): Promise<DbmlDocument> {
 }
 
 export async function saveDbmlFile(path: string, content: string): Promise<string> {
-	const targetPath = ensureDbmlExtension(path);
-	await writeTextFile(targetPath, content);
-	return targetPath;
+	assertTauriRuntime();
+	await writeTextFile(path, content);
+	return path;
+}
+
+async function selectSavePath(defaultPath: string): Promise<string | null> {
+	assertTauriRuntime();
+	return save({
+		defaultPath: ensureDbmlExtension(defaultPath),
+		filters: [DBML_FILTER]
+	});
 }
 
 export async function saveDbmlFileAs(
 	content: string,
 	defaultPath = 'untitled.dbml'
 ): Promise<DbmlDocument | null> {
-	const selected = await save({
-		defaultPath: ensureDbmlExtension(defaultPath),
-		filters: [DBML_FILTER]
-	});
-
+	const selected = await selectSavePath(defaultPath);
 	if (!selected) return null;
 
 	const targetPath = await saveDbmlFile(selected, content);
@@ -78,4 +86,14 @@ export async function saveDbmlFileAs(
 		path: targetPath,
 		fileName: getFileName(targetPath)
 	};
+}
+
+export async function exportDbmlFile(
+	content: string,
+	defaultPath = 'untitled.dbml'
+): Promise<string | null> {
+	const selected = await selectSavePath(defaultPath);
+	if (!selected) return null;
+
+	return saveDbmlFile(selected, content);
 }

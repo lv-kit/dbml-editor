@@ -24,6 +24,7 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
 
 import {
 	ensureDbmlExtension,
+	exportDbmlFile,
 	getFileName,
 	isTauriRuntime,
 	openDbmlFile,
@@ -98,26 +99,28 @@ describe('file-system', () => {
 		});
 	});
 
-	it('writes dbml content to an existing file path', async () => {
-		await expect(saveDbmlFile('/tmp/schema', 'Table users {}')).resolves.toBe('/tmp/schema.dbml');
+	it('writes dbml content to the given path without changing it', async () => {
+		await expect(saveDbmlFile('/tmp/schema.sql', 'Table users {}')).resolves.toBe(
+			'/tmp/schema.sql'
+		);
 
-		expect(tauriMocks.writeTextFile).toHaveBeenCalledWith('/tmp/schema.dbml', 'Table users {}');
+		expect(tauriMocks.writeTextFile).toHaveBeenCalledWith('/tmp/schema.sql', 'Table users {}');
 	});
 
-	it('saves dbml content through a save dialog', async () => {
+	it('saves dbml content to the exact path returned by the save dialog', async () => {
 		tauriMocks.save.mockResolvedValue('/tmp/schema');
 
-		const document = await saveDbmlFileAs('Table users {}', 'schema.dbml');
+		const document = await saveDbmlFileAs('Table users {}', 'schema');
 
 		expect(tauriMocks.save).toHaveBeenCalledWith({
 			defaultPath: 'schema.dbml',
 			filters: [{ name: 'DBML', extensions: ['dbml'] }]
 		});
-		expect(tauriMocks.writeTextFile).toHaveBeenCalledWith('/tmp/schema.dbml', 'Table users {}');
+		expect(tauriMocks.writeTextFile).toHaveBeenCalledWith('/tmp/schema', 'Table users {}');
 		expect(document).toEqual({
 			content: 'Table users {}',
-			path: '/tmp/schema.dbml',
-			fileName: 'schema.dbml'
+			path: '/tmp/schema',
+			fileName: 'schema'
 		});
 	});
 
@@ -125,6 +128,37 @@ describe('file-system', () => {
 		tauriMocks.save.mockResolvedValue(null);
 
 		await expect(saveDbmlFileAs('Table users {}')).resolves.toBeNull();
+		expect(tauriMocks.writeTextFile).not.toHaveBeenCalled();
+	});
+
+	it('exports dbml content to the selected path and returns that path', async () => {
+		tauriMocks.save.mockResolvedValue('/tmp/export.dbml');
+
+		await expect(exportDbmlFile('Table users {}', 'schema.dbml')).resolves.toBe('/tmp/export.dbml');
+
+		expect(tauriMocks.save).toHaveBeenCalledWith({
+			defaultPath: 'schema.dbml',
+			filters: [{ name: 'DBML', extensions: ['dbml'] }]
+		});
+		expect(tauriMocks.writeTextFile).toHaveBeenCalledWith('/tmp/export.dbml', 'Table users {}');
+	});
+
+	it('returns null when export dialog is cancelled', async () => {
+		tauriMocks.save.mockResolvedValue(null);
+
+		await expect(exportDbmlFile('Table users {}')).resolves.toBeNull();
+		expect(tauriMocks.writeTextFile).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['save', () => saveDbmlFile('/tmp/schema.dbml', 'Table users {}')],
+		['save as', () => saveDbmlFileAs('Table users {}')],
+		['export', () => exportDbmlFile('Table users {}')]
+	])('rejects %s outside Tauri without touching native APIs', async (_name, action) => {
+		tauriMocks.isTauri.mockReturnValue(false);
+
+		await expect(action()).rejects.toThrow('Tauri環境ではないため');
+		expect(tauriMocks.save).not.toHaveBeenCalled();
 		expect(tauriMocks.writeTextFile).not.toHaveBeenCalled();
 	});
 });
