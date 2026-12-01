@@ -8,7 +8,8 @@
 
 - 1周目: `BASE=$(git merge-base origin/main HEAD)` として `--from $BASE --to HEAD`（PR 全体）
 - 2周目以降: `--from <前回レビューした HEAD> --to HEAD`（修正コミットだけ）
-- リスク区分の判定にも同じ範囲の `git diff --name-only <from> <to>` を使う
+- リスク区分は1周目の範囲の `git diff --name-only <from> <to>` で判定し、以降の周回でも変えない
+- タスクキューのファイル（`.codex/tasks/**`）はレビュー対象外とする
 
 ## リスク区分
 

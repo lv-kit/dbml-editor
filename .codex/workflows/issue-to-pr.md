@@ -27,4 +27,4 @@ scripts/context-package.sh で現状収集
 
 - **タスク分解**: 1タスク=1ブランチ=1PR。触ってよい/いけない範囲を明記
 - **プロンプト**: 9要素。完了条件に証拠の在り処を併記（`prompts/prompt-design-guide.md`）
-- **検証**: report を鵜呑みにせず実 diff を正とする。完了報告・handoff・commit・PR の前に `.claude/rules/common/code-review.md` の完了ゲートを必須にする
+- **検証**: report を鵜呑みにせず実 diff を正とする。完了報告・handoff・push・PR の前に `.claude/rules/common/code-review.md` の完了ゲートを必須にする

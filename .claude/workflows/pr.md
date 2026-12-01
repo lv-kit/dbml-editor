@@ -6,7 +6,7 @@
 1. 現在のブランチを確認する。`main` なら候補ブランチ名・派生元・理由を人間へ提示し、確認前に作成・切替しない
 2. `/ci-all` が緑であること
 3. `/code-review` を実差分へ実行し、`.claude/rules/common/code-review.md` の完了ゲートを満たしていること
-4. 未コミットの変更がなく、最後にレビューした HEAD が現在の HEAD と一致していること
+4. 最後にレビューした HEAD 以降に、`.codex/tasks/**` 以外の未コミット変更・コミットがないこと
 5. コミットが Conventional Commits（`.cursorrules`）に沿うこと
 6. スコープ外変更が混ざっていないこと
 

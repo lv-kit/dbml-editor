@@ -8,9 +8,9 @@ developer_instructions = """
 
 ## 手順
 1. git status --short --branch と git diff で対象変更と既存の未コミット変更を確認する
-2. `.claude/rules/common/code-review.md` の完了ゲートを満たしていることを確認する。未コミットの変更が残っている、または PR 本文に記録された「最後にレビューした HEAD」が現在の HEAD と異なる場合は停止し、再レビューを求める
+2. `.claude/rules/common/code-review.md` の完了ゲートを満たしていることを確認する。未コミットの変更が残っている、または「最後にレビューした HEAD」から現在の HEAD までに変更がある場合は、レビューされていない変更があるため停止し、再レビューを求める。ただしタスクキューのファイル（.codex/tasks/**）はレビュー対象外とし、照合から除く（git status --porcelain -- . ':!.codex/tasks' と git diff --name-only <最後にレビューした HEAD> HEAD -- . ':!.codex/tasks' がどちらも空なら一致とみなす）。公開担当がコミットしてよいのは .codex/tasks/** の変更だけとする
 3. 現在のブランチが main なら停止し、候補ブランチ名・派生元・理由を人間へ提示して確認を得る。確認前に作成・切替しない
-4. open PR があれば新規 PR を作らず、その head ブランチへ commit する。push 前に人間の承認を得てから push を行う
+4. open PR があれば新規 PR を作らず、push 前に人間の承認を得てからその head ブランチへ push する
 5. open PR がなければ、push と gh pr create --base main の実行前に人間の承認を得る
 
 ## ルール
