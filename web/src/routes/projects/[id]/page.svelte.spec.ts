@@ -1,4 +1,4 @@
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { ComponentProps } from 'svelte';
@@ -154,5 +154,39 @@ describe('/projects/[id] page', () => {
 
 		await expect.element(page.getByRole('button', { name: /新規作成/ })).toBeVisible();
 		await expect.element(page.getByText('Empty Project')).toBeVisible();
+	});
+
+	it('keeps edits made while saving as unsaved and sends only the content at save start', async () => {
+		let resolveSave: (response: Response) => void = () => {};
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+			() =>
+				new Promise<Response>((resolve) => {
+					resolveSave = resolve;
+				})
+		);
+		onTestFinished(() => fetchSpy.mockRestore());
+
+		await renderProjectPage(
+			createProject({ id: 1, dbmlContent: 'Table saved {\n  id integer\n}\n' })
+		);
+		const editor = page.getByRole('textbox', { name: 'DBMLコード' });
+
+		await editor.click();
+		await userEvent.keyboard('{Control>}{End}{/Control}// before save{Escape}');
+		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
+
+		await page.getByRole('button', { name: /^保存/ }).click();
+		await expect.element(saveStatus()).toHaveAttribute('data-state', 'saving');
+
+		editor.element().focus();
+		await userEvent.keyboard('{Control>}{End}{/Control}// while saving');
+		resolveSave(new Response(null, { status: 200 }));
+
+		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
+		const body = fetchSpy.mock.calls[0]?.[1]?.body;
+		expect(body).toBeInstanceOf(FormData);
+		const sentContent = (body as FormData).get('dbmlContent');
+		expect(sentContent).toContain('// before save');
+		expect(sentContent).not.toContain('// while saving');
 	});
 });
