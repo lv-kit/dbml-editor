@@ -30,4 +30,4 @@ paths:
 
 ## 検証
 
-- 変更後は `pnpm run check`（svelte-check + tsc）でエラーゼロを確認する
+- 変更後は `pnpm run check`（wrangler types + svelte-kit sync + svelte-check）でエラーゼロを確認する
