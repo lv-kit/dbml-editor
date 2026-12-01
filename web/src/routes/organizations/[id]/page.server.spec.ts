@@ -76,8 +76,12 @@ describe('organization detail routes with local D1', () => {
 	}
 
 	function loadEvent(session: TestSession, organizationId: string): LoadEvent {
-		// load はこのイベントスタブの params と locals だけを読む。
-		return { params: { id: organizationId }, locals: { session, db } } as unknown as LoadEvent;
+		// load はこのイベントスタブの params、locals、url だけを読む。
+		return {
+			params: { id: organizationId },
+			locals: { session, db },
+			url: new URL(`https://example.test/organizations/${organizationId}?tab=members`)
+		} as unknown as LoadEvent;
 	}
 
 	function actionEvent(
@@ -140,10 +144,26 @@ describe('organization detail routes with local D1', () => {
 			}
 		});
 
-		it('redirects an unauthenticated request away from the organization', async () => {
+		it('redirects an unauthenticated request to login with the return path', async () => {
 			const org = await createOrganization();
 
-			await expect(load(loadEvent(null, String(org.id)))).rejects.toMatchObject({ status: 303 });
+			await expect(load(loadEvent(null, String(org.id)))).rejects.toMatchObject({
+				status: 303,
+				location: `/login?returnTo=${encodeURIComponent(`/organizations/${org.id}?tab=members`)}`
+			});
+		});
+
+		it('redirects a signed-in account without a registered user to signup', async () => {
+			const org = await createOrganization();
+
+			await expect(
+				load(
+					loadEvent(
+						{ uid: 'unregistered-auth', email: 'unregistered@example.test' },
+						String(org.id)
+					)
+				)
+			).rejects.toMatchObject({ status: 303, location: '/signup' });
 		});
 
 		it('redirects a deleted organization and an invalid id to the organization list', async () => {
@@ -290,7 +310,8 @@ describe('organization detail routes with local D1', () => {
 			await db.update(user).set({ deletedAt: new Date() }).where(eq(user.id, org.owner.id));
 
 			await expect(load(loadEvent(org.owner.session, String(org.id)))).rejects.toMatchObject({
-				status: 303
+				status: 303,
+				location: '/signup'
 			});
 			expect(
 				await actions.addAdmin(
