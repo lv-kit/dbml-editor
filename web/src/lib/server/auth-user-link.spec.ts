@@ -32,7 +32,9 @@ import { hashMagicLinkToken } from './auth-email-lock';
 import { getProviderAvailability } from '../../auth';
 import { updateOrganizationMemberRole } from './services/organization';
 
-describe('Better Auth business user linking with local D1', () => {
+// 各テストはローカル D1 に対して Better Auth のリクエストを順に複数流すため、
+// ブラウザ系テストと並列に動くと Vitest 既定の5秒を超えることがある。
+describe('Better Auth business user linking with local D1', { timeout: 30_000 }, () => {
 	let binding: D1Database;
 	let dispose: (() => Promise<void>) | undefined;
 	let db: DbClient;
