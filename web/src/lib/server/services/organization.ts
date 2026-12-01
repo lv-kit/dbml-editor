@@ -1,5 +1,13 @@
-import { eq, and, exists, inArray, isNull, or } from 'drizzle-orm';
-import { authUser, organization, user, project, normalizedUserEmail } from '$lib/server/db/schema';
+import { eq, and, exists, inArray, isNull, ne, or } from 'drizzle-orm';
+import { canChangeRole, validateMemberRole } from '$lib/members';
+import {
+	authUser,
+	organization,
+	organizationInvitation,
+	user,
+	project,
+	normalizedUserEmail
+} from '$lib/server/db/schema';
 import type { DbClient } from '$lib/server/db';
 
 export type OrganizationRole = 'owner' | 'admin';
@@ -27,6 +35,7 @@ export interface OrganizationRepository {
 	findUserByEmail(email: string): Promise<
 		| {
 				id: number;
+				role: string;
 				organizationId: number | null;
 				authUserId: string | null;
 				authUserEmailVerified: boolean | null;
@@ -37,7 +46,8 @@ export interface OrganizationRepository {
 		userId: number,
 		role: string,
 		organizationId: number,
-		expectedAuthUserId: string
+		expectedAuthUserId: string,
+		expectedCurrentRole: string
 	): Promise<{ id: number }[]>;
 	softDeleteOrganizationAndReleaseMembers(organizationId: number, deletedAt: Date): Promise<void>;
 }
@@ -68,6 +78,7 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 			const [u] = await db
 				.select({
 					id: user.id,
+					role: user.role,
 					organizationId: user.organizationId,
 					authUserId: user.authUserId,
 					authUserEmailVerified: authUser.emailVerified
@@ -77,11 +88,13 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 				.where(and(eq(normalizedUserEmail, normalizedEmail), isNull(user.deletedAt)));
 			return u;
 		},
+		/** Promotes a member who already belongs to the organization; never moves a user into it. */
 		async updateUserRole(
 			userId: number,
 			role: string,
 			organizationId: number,
-			expectedAuthUserId: string
+			expectedAuthUserId: string,
+			expectedCurrentRole: string
 		) {
 			const updated = await db
 				.update(user)
@@ -89,6 +102,7 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 				.where(
 					and(
 						eq(user.id, userId),
+						eq(user.role, expectedCurrentRole),
 						eq(user.authUserId, expectedAuthUserId),
 						exists(
 							db
@@ -97,7 +111,7 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 								.where(and(eq(authUser.id, expectedAuthUserId), eq(authUser.emailVerified, true)))
 						),
 						isNull(user.deletedAt),
-						or(isNull(user.organizationId), eq(user.organizationId, organizationId))
+						eq(user.organizationId, organizationId)
 					)
 				)
 				.returning({ id: user.id });
@@ -123,10 +137,43 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 					.update(user)
 					.set({ organizationId: null, role: 'member' })
 					.where(eq(user.organizationId, organizationId)),
+				db
+					.update(organizationInvitation)
+					.set({ status: 'revoked', respondedAt: deletedAt })
+					.where(
+						and(
+							eq(organizationInvitation.organizationId, organizationId),
+							eq(organizationInvitation.status, 'pending')
+						)
+					),
 				db.update(organization).set({ deletedAt }).where(eq(organization.id, organizationId))
 			]);
 		}
 	};
+}
+
+/**
+ * Whether the organization keeps an active owner other than the given user.
+ */
+export async function hasOtherActiveOwner(
+	db: DbClient,
+	params: { organizationId: number; userId: number }
+): Promise<boolean> {
+	const [otherOwner] = await db
+		.select({ id: user.id })
+		.from(user)
+		.where(otherActiveOwnerCondition(params.organizationId, params.userId))
+		.limit(1);
+	return otherOwner !== undefined;
+}
+
+function otherActiveOwnerCondition(organizationId: number, userId: number) {
+	return and(
+		eq(user.organizationId, organizationId),
+		eq(user.role, 'owner'),
+		ne(user.id, userId),
+		isNull(user.deletedAt)
+	);
 }
 
 export async function updateOrganizationMemberRole(
@@ -136,9 +183,11 @@ export async function updateOrganizationMemberRole(
 		userId: number;
 		role: string;
 		expectedAuthUserId: string | null;
+		/** The target's role when the request was authorized; the update is skipped if it changed. */
+		expectedCurrentRole: string;
 	}
 ): Promise<boolean> {
-	const { organizationId, userId, role, expectedAuthUserId } = params;
+	const { organizationId, userId, role, expectedAuthUserId, expectedCurrentRole } = params;
 	if (role !== 'member' && !expectedAuthUserId) return false;
 
 	const verifiedIdentityCondition =
@@ -154,6 +203,20 @@ export async function updateOrganizationMemberRole(
 					)
 				);
 
+	// Checked in the same UPDATE so concurrent demotions cannot leave the organization without an owner.
+	const remainingOwnerCondition =
+		role === 'owner'
+			? undefined
+			: or(
+					ne(user.role, 'owner'),
+					exists(
+						db
+							.select({ id: user.id })
+							.from(user)
+							.where(otherActiveOwnerCondition(organizationId, userId))
+					)
+				);
+
 	const updated = await db
 		.update(user)
 		.set({ role })
@@ -161,8 +224,10 @@ export async function updateOrganizationMemberRole(
 			and(
 				eq(user.id, userId),
 				eq(user.organizationId, organizationId),
+				eq(user.role, expectedCurrentRole),
 				isNull(user.deletedAt),
-				verifiedIdentityCondition
+				verifiedIdentityCondition,
+				remainingOwnerCondition
 			)
 		)
 		.returning({ id: user.id });
@@ -206,9 +271,21 @@ export async function addOrganizationAdmin(
 	if (targetUser.id === requestingUserId) {
 		return { success: false, error: '自分自身のロールは変更できません' };
 	}
-	// Prevent moving users from another organization
-	if (targetUser.organizationId && targetUser.organizationId !== organizationId) {
+	// Joining an organization needs the user's own acceptance of an invitation.
+	if (targetUser.organizationId === null) {
+		return { success: false, error: 'このユーザーは組織のメンバーではありません' };
+	}
+	if (targetUser.organizationId !== organizationId) {
 		return { success: false, error: 'このユーザーは別の組織に所属しています' };
+	}
+	const requestingUserRole = requestingUser.role ?? '';
+	const targetUserRole = targetUser.role;
+	if (
+		!validateMemberRole(requestingUserRole) ||
+		!validateMemberRole(targetUserRole) ||
+		!canChangeRole(requestingUserRole, targetUserRole, 'admin')
+	) {
+		return { success: false, error: 'このユーザーのロールを変更する権限がありません' };
 	}
 	if (!targetUser.authUserId || !targetUser.authUserEmailVerified) {
 		return {
@@ -222,7 +299,8 @@ export async function addOrganizationAdmin(
 		targetUser.id,
 		'admin',
 		organizationId,
-		targetUser.authUserId
+		targetUser.authUserId,
+		targetUser.role
 	);
 	if (updated.length === 0) {
 		return { success: false, error: 'ユーザーの更新に失敗しました' };

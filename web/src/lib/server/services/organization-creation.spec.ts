@@ -93,7 +93,7 @@ describe('createOrganizationForOwner with local D1', () => {
 				email: targetEmail,
 				userType: 'corporate',
 				role: 'member',
-				organizationId: null,
+				organizationId: createdOrganization.id,
 				authUserId: null
 			})
 			.returning({ id: user.id });
@@ -112,7 +112,7 @@ describe('createOrganizationForOwner with local D1', () => {
 		const [savedTarget] = await db.select().from(user).where(eq(user.id, target.id));
 		expect(savedTarget).toMatchObject({
 			role: 'member',
-			organizationId: null,
+			organizationId: createdOrganization.id,
 			authUserId: null
 		});
 	});
@@ -151,7 +151,7 @@ describe('createOrganizationForOwner with local D1', () => {
 				email: targetEmail,
 				userType: 'corporate',
 				role: 'member',
-				organizationId: null,
+				organizationId: createdOrganization.id,
 				authUserId
 			})
 			.returning({ id: user.id });
@@ -203,7 +203,7 @@ describe('createOrganizationForOwner with local D1', () => {
 				email: targetEmail,
 				userType: 'corporate',
 				role: 'member',
-				organizationId: null,
+				organizationId: createdOrganization.id,
 				authUserId
 			})
 			.returning({ id: user.id });
@@ -227,7 +227,7 @@ describe('createOrganizationForOwner with local D1', () => {
 		const [savedTarget] = await db.select().from(user).where(eq(user.id, target.id));
 		expect(savedTarget).toMatchObject({
 			role: 'member',
-			organizationId: null,
+			organizationId: createdOrganization.id,
 			authUserId
 		});
 	});
@@ -247,18 +247,13 @@ describe('createOrganizationForOwner with local D1', () => {
 				organizationId: existingOrganization.id
 			})
 			.returning({ id: user.id });
-		const [requestingOrganization] = await db
-			.insert(organization)
-			.values({ name: 'Requesting organization', slug: 'requesting-organization' })
-			.returning({ id: organization.id });
 		const [requestingUser] = await db
 			.insert(user)
 			.values({
 				name: 'Requesting user',
 				email: 'requesting-user@example.com',
 				userType: 'corporate',
-				role: 'member',
-				organizationId: requestingOrganization.id
+				role: 'member'
 			})
 			.returning({ id: user.id });
 
@@ -278,7 +273,7 @@ describe('createOrganizationForOwner with local D1', () => {
 		const [savedOtherOwner] = await db.select().from(user).where(eq(user.id, otherOwner.id));
 
 		expect(organizations).toHaveLength(1);
-		expect(savedRequester?.organizationId).toBe(requestingOrganization.id);
+		expect(savedRequester?.organizationId).toBeNull();
 		expect(savedRequester?.role).toBe('member');
 		expect(savedOtherOwner?.organizationId).toBe(existingOrganization.id);
 		expect(savedOtherOwner?.role).toBe('owner');
@@ -399,6 +394,11 @@ describe('createOrganizationForOwner with local D1', () => {
 		const [createdAccount] = await db.select().from(user).where(eq(user.email, 'éva@example.test'));
 		expect(createdAccount?.email).toBe('éva@example.test');
 		expect(createdAccount?.authUserId).toBe('unicode-signup');
+		const unaffiliatedSession = {
+			uid: 'unicode-signup',
+			email: 'Éva@EXAMPLE.TEST',
+			emailVerified: true
+		};
 
 		const organizationForm = new FormData();
 		organizationForm.set('name', 'Created Unicode organization');
@@ -408,7 +408,7 @@ describe('createOrganizationForOwner with local D1', () => {
 				method: 'POST',
 				body: organizationForm
 			}),
-			locals: { session: uppercaseSession, db }
+			locals: { session: unaffiliatedSession, db }
 		} as Parameters<typeof actions.default>[0]);
 		await expect(organizationResult).rejects.toMatchObject({ status: 303 });
 
@@ -429,7 +429,7 @@ describe('createOrganizationForOwner with local D1', () => {
 					{ method: 'POST', body: formData }
 				),
 				params: { slug: 'created-unicode-organization' },
-				locals: { session: uppercaseSession, db }
+				locals: { session: unaffiliatedSession, db }
 			} as Parameters<typeof memberActions.add>[0]);
 		};
 

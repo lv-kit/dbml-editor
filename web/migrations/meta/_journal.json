@@ -36,6 +36,13 @@
 			"when": 1796137498169,
 			"tag": "0004_thin_victor_mancha",
 			"breakpoints": true
+		},
+		{
+			"idx": 5,
+			"version": "6",
+			"when": 1796141177150,
+			"tag": "0005_fast_clint_barton",
+			"breakpoints": true
 		}
 	]
 }

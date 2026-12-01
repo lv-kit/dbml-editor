@@ -121,7 +121,8 @@ describe('addOrganizationAdmin', () => {
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
-				organizationId: null,
+				role: 'member',
+				organizationId: 1,
 				authUserId: null,
 				authUserEmailVerified: false
 			})
@@ -146,7 +147,8 @@ describe('addOrganizationAdmin', () => {
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
-				organizationId: null,
+				role: 'member',
+				organizationId: 1,
 				authUserId: 'unverified-target',
 				authUserEmailVerified: false
 			})
@@ -168,7 +170,8 @@ describe('addOrganizationAdmin', () => {
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
-				organizationId: null,
+				role: 'member',
+				organizationId: 1,
 				authUserId: 'verified-target',
 				authUserEmailVerified: true
 			})
@@ -181,7 +184,7 @@ describe('addOrganizationAdmin', () => {
 		});
 
 		expect(result.success).toBe(true);
-		expect(repo.updateUserRole).toHaveBeenCalledWith(2, 'admin', 1, 'verified-target');
+		expect(repo.updateUserRole).toHaveBeenCalledWith(2, 'admin', 1, 'verified-target', 'member');
 	});
 
 	it('should succeed when admin adds another admin', async () => {
@@ -190,7 +193,8 @@ describe('addOrganizationAdmin', () => {
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'admin' }),
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 3,
-				organizationId: null,
+				role: 'member',
+				organizationId: 1,
 				authUserId: 'verified-target',
 				authUserEmailVerified: true
 			})
@@ -203,7 +207,7 @@ describe('addOrganizationAdmin', () => {
 		});
 
 		expect(result.success).toBe(true);
-		expect(repo.updateUserRole).toHaveBeenCalledWith(3, 'admin', 1, 'verified-target');
+		expect(repo.updateUserRole).toHaveBeenCalledWith(3, 'admin', 1, 'verified-target', 'member');
 	});
 
 	it('should fail when target user belongs to another organization', async () => {
@@ -212,6 +216,7 @@ describe('addOrganizationAdmin', () => {
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
+				role: 'member',
 				organizationId: 99,
 				authUserId: null,
 				authUserEmailVerified: null
@@ -234,7 +239,8 @@ describe('addOrganizationAdmin', () => {
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
-				organizationId: null,
+				role: 'member',
+				organizationId: 1,
 				authUserId: 'verified-target',
 				authUserEmailVerified: true
 			}),
@@ -257,6 +263,7 @@ describe('addOrganizationAdmin', () => {
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 1,
+				role: 'member',
 				organizationId: 1,
 				authUserId: 'verified-target',
 				authUserEmailVerified: true
@@ -280,6 +287,7 @@ describe('addOrganizationAdmin', () => {
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
+				role: 'member',
 				organizationId: 1,
 				authUserId: 'verified-target',
 				authUserEmailVerified: true
@@ -293,7 +301,7 @@ describe('addOrganizationAdmin', () => {
 		});
 
 		expect(result.success).toBe(true);
-		expect(repo.updateUserRole).toHaveBeenCalledWith(2, 'admin', 1, 'verified-target');
+		expect(repo.updateUserRole).toHaveBeenCalledWith(2, 'admin', 1, 'verified-target', 'member');
 	});
 });
 
