@@ -20,10 +20,15 @@ async function getCurrentUser(event: { locals: App.Locals }) {
 	return currentUser;
 }
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const orgId = Number(params.id);
 	if (!Number.isInteger(orgId) || orgId <= 0) {
 		throw redirect(303, '/organizations');
+	}
+
+	if (!locals.session?.uid) {
+		const returnTo = encodeURIComponent(url.pathname + url.search);
+		throw redirect(303, `/login?returnTo=${returnTo}`);
 	}
 
 	const currentUser = await getCurrentUser({ locals });

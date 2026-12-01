@@ -102,6 +102,7 @@
 ### `/organizations/[id]`（組織詳細・ID 指定）
 
 - `id` が正の整数でない、または組織が存在しない場合は `/organizations` へ
+- 未認証は `/login?returnTo=<現在パス>`、ユーザー未登録（論理削除済みを含む）は `/signup` へ
 - **実行ユーザーの `organization_id` が対象組織と一致しない場合は `/organizations` へリダイレクト**（他組織の閲覧不可）
 - メンバー一覧（名前・メール・ロール）を表示
 
