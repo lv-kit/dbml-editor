@@ -31,4 +31,4 @@
 
 ## 文書の差分
 
-`ocr delegate preview` が除外した文書は、記述の誤り、現在の仕様・実装・他の文書との矛盾、古い記述の残り、リンク切れ、手順の再現性を確認する。
+OCR が除外した文書（`ocr review --preview` の `will_review: false`、または `ocr delegate preview` の Excluded）は、記述の誤り、現在の仕様・実装・他の文書との矛盾、古い記述の残り、リンク切れ、手順の再現性を確認する。
