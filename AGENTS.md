@@ -35,7 +35,7 @@
 - linter、型検査、整形などの設定ファイルは指示なく変更しない
 - 複数ファイルにまたがる変更は計画を作成し、ユーザー確認後に実装する
 - インタビュー、質問回答、レビューで確定した要件・制約・判断は、実装前または確定直後に対応する仕様書へ反映する。仕様書がなければ `docs/` に新設し、実装と同一コミットに含める
-- 実装後、完了報告・引き継ぎ・コミット・PR の前に、変更内容に応じた汎用 reviewer と専門 reviewer で実差分をセルフレビューする。指摘が1件でもあれば修正し、影響する検査を再実行して同じ観点で再レビューする。すべての reviewer の指摘がゼロになるまで完了扱いにしない。未検証領域は必要な検査または根拠を記録する
+- 実装後、完了報告・引き継ぎ・コミット・PR の前に、`/code-review` で実差分をセルフレビューする。`.claude/rules/common/code-review.md` の完了ゲート（リスク区分に応じた reviewer、ブロッキング指摘ゼロ、サイクル上限）を満たすまで完了扱いにしない。観点と指摘書式は `REVIEW.md` に従う。未検証領域は必要な検査または根拠を記録する
 - 指定されたモデルと推論強度は無断で別モデルへ置換しない。対象環境で利用できない場合は変更を止め、不足を報告する
 
 ## プロジェクト境界
@@ -74,7 +74,7 @@
 
 コードレビューは Open Code Review（`@alibaba-group/open-code-review`、`ocr`）のデリゲーションモードで行う。`ocr` がファイル選定とルール解決を担い、レビュー自体は実行中のエージェント自身のモデルが行う（OCR側のLLM設定・APIキーは不要）。他のレビュー手段では代替しない。
 
-- Claude Code: `/open-code-review:delegate-review`（プロジェクト設定でプラグインを有効化済み。プロジェクトコマンド `/delegate-review` も同等）。使えない環境では `open-code-review-delegate` スキル。
+- Claude Code: `/code-review` が `ocr-delegate-reviewer` を起動する。単独で実行するときはプラグインの `/open-code-review:delegate-review`（プロジェクト設定で有効化済み）、使えない環境では `open-code-review-delegate` スキル。
 - Codex / Gemini CLI / Antigravity（ローカル・Cloudとも）: `open-code-review-delegate` スキル（`.agents/skills/open-code-review-delegate/SKILL.md`）。
 - デリゲーションレビューのレビュー本体は専用エージェント `ocr-delegate-reviewer` に委譲する。モデルはClaude Code=Opus 5.5 / medium、Codex=GPT-6.1 Terra / medium、Gemini CLI・Antigravity=Gemini 3.8 Flash / medium に固定する（Claude Code `.claude/agents/`、Codex `.codex/agents/`、Gemini `.gemini/agents/`。Antigravityは `agy --model gemini-3.8-flash-medium --mode plan --sandbox` で `open-code-review-delegate` スキルの手順を実行）。エージェントが使えない環境では実行中のモデルのまま実行してよく、その場合はレポートに使ったモデルを明記する。
 - 対象の指定: 作業ツリーは引数なし、PR範囲は `--from <base> --to <head>`、単一コミットは `--commit <hash>`（いずれも `ocr delegate preview` / `ocr delegate rule` に同じ指定を渡す）。
@@ -83,7 +83,7 @@
 - レポートでは「ocr の対象」と「モデルが直接レビューした文書」を分けて示し、後者も網羅状況（`reviewed` / `skipped`）に含める。
 - 指摘は該当ファイル・行を読んで妥当性を確認してから修正する。
 
-このリポジトリ固有の reviewer（`code-reviewer`、`security-reviewer` など）による完了ゲートは廃止せず、上記の OCR デリゲーションレビューに追加して実行する。
+汎用レビューは OCR デリゲーションレビューが担い、`REVIEW.md` の観点と指摘書式を適用する。`security-reviewer`・`database-reviewer` は、`.claude/rules/common/code-review.md` のリスク区分に従って OCR と並列で実行する。
 
 ## 仕様と docs の更新
 

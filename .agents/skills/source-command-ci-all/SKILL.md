@@ -23,7 +23,7 @@ argument-hint: "[web|studio|all]"
 
 ## 完了ゲート
 - reviewer の指摘修正後にも、影響する対象領域の `/ci-all` を再実行する
-- CI 成功だけでは完了にせず、汎用 reviewer と必要な専門 reviewer の指摘ゼロを確認する
+- CI 成功だけでは完了にせず、`.claude/rules/common/code-review.md` の完了ゲートを満たしていることを確認する
 
 ## 関連
-tdd → **ci-all** → code-review →（指摘ゼロまで再検査）→ pr
+tdd → **ci-all** → code-review →（ブロッキング指摘の修正後に再検査）→ pr

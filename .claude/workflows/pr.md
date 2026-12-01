@@ -5,8 +5,8 @@
 ## 事前チェック
 1. 現在のブランチを確認する。`main` なら候補ブランチ名・派生元・理由を人間へ提示し、確認前に作成・切替しない
 2. `/ci-all` が緑であること
-3. `/code-review` と変更内容に応じた専門 reviewer が実差分を確認していること
-4. 指摘があれば修正 → 影響検査 → 同じ reviewer で再レビューを指摘ゼロまで繰り返すこと
+3. `/code-review` を実差分へ実行し、`.claude/rules/common/code-review.md` の完了ゲートを満たしていること
+4. 未コミットの変更がなく、最後にレビューした HEAD が現在の HEAD と一致していること
 5. コミットが Conventional Commits（`.cursorrules`）に沿うこと
 6. スコープ外変更が混ざっていないこと
 
@@ -30,8 +30,8 @@ git push origin "$(git branch --show-current)"
 ```bash
 gh pr create --base main --title "<type: 要約>" --body "<本文>"
 ```
-- 本文は `.github/pull_request_template.md` のレビュー観点（日本語・脆弱性・SOLID・テスト・命名）を満たす
+- 本文は `.github/pull_request_template.md` の欄（リスク区分、検証、レビュー、非ブロッキング指摘）をすべて埋める
 
 ## 完了条件
-- すべての reviewer の指摘がゼロで、影響する検査が緑である
+`.claude/rules/common/code-review.md` の完了ゲートを満たし、影響する検査が緑である
 - 既存 PR があれば更新し、なければ承認後に新規 PR を作成する

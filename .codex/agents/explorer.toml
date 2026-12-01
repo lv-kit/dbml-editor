@@ -18,5 +18,5 @@ developer_instructions = """
 ## 次アクション推奨
 | 発見 | 次 |
 | 実装箇所を特定 | task-planner でタスク化 or prompt-designer |
-| リスク/負債を発見 | reviewer / security-auditor |
+| リスク/負債を発見 | ocr-delegate-reviewer / security-auditor |
 """

@@ -35,17 +35,13 @@ config_file = "agents/prompt-designer.toml"
 description = "read-only コード調査"
 config_file = "agents/explorer.toml"
 
-[agents.reviewer]
-description = "PR diff と要件の照合"
-config_file = "agents/reviewer.toml"
+[agents.ocr-delegate-reviewer]
+description = "Open Code Review のデリゲーションモードによる差分レビュー"
+config_file = "agents/ocr-delegate-reviewer.toml"
 
 [agents.security-auditor]
 description = "認証・認可の監査"
 config_file = "agents/security-auditor.toml"
-
-[agents.svelte-reviewer]
-description = "Svelte/SvelteKit 変更の専門レビュー"
-config_file = "agents/svelte-reviewer.toml"
 
 [agents.database-reviewer]
 description = "Drizzle スキーマ・マイグレーション・クエリの専門レビュー"
@@ -56,5 +52,5 @@ description = "確認済み計画に従う実装・テスト・ビルド・ド�
 config_file = "agents/implementer.toml"
 
 [agents.git-publisher]
-description = "指摘ゼロと検査成功を確認済みの変更の Git 公開"
+description = "完了ゲートと検査成功を確認済みの変更の Git 公開"
 config_file = "agents/git-publisher.toml"

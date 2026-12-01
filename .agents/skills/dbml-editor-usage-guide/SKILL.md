@@ -17,7 +17,7 @@ description: dbml-editor のエージェントハーネス早見表。コマン�
 | 実装 | `/tdd` | tdd-guide |
 | 検証一括 | `/ci-all` | — |
 | 検証エラー解消 | `/build-fix` | build-error-resolver |
-| レビュー | `/code-review` `/security-review` `/db-review` | 各 reviewer |
+| レビュー | `/code-review` | リスク区分に応じた reviewer |
 | タスク受け渡し | `/take-task` `/handoff` `/verify-task` `/task-status` | タスクキュー |
 | PR | `/pr`（base=main・要承認） | — |
 | 運用 | `/checkpoint` `/sync-claude-md` | — |
@@ -25,8 +25,8 @@ description: dbml-editor のエージェントハーネス早見表。コマン�
 ## ワークフロー鎖
 
 ```
-take-task → plan → tdd → ci-all → code-review +（security/db review）
-          → 指摘ゼロまで修正・再検査・再レビュー → handoff → pr/git-publisher
+take-task → plan → tdd → ci-all → code-review
+          → ブロッキング指摘ゼロまで修正・再検査・差分再レビュー → handoff → pr/git-publisher
                                                           ↑（管理セッション）verify-task
 ```
 

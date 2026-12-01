@@ -10,7 +10,7 @@ tools: Read, Grep, Glob, Bash
 
 ## 手順
 1. `git status --short --branch` と `git diff` で対象変更と既存の未コミット変更を確認する
-2. `code-reviewer` と変更内容に応じた専門 reviewer の指摘がゼロであることを確認する。指摘があれば修正担当へ差し戻し、影響検査と再レビューを要求する
+2. レビュー周回の前の区切りコミット（`.claude/rules/common/code-review.md` の完了ゲートの手順1・4）は、完了ゲートの前でも作成する。それ以外の区切りでは、未対応のブロッキング指摘がないことを確認する
 3. `/ci-all` が実行可能なら対象領域を検査し、未実行なら理由を記録する
 4. 対象変更だけをステージし、`.cursorrules` の Conventional Commits でローカルコミットする
 5. push と PR 作成は行わず、公開は `git-publisher` に委譲する
