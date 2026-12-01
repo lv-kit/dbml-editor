@@ -77,8 +77,8 @@
 1. **API モード（OCR の Native mode、`ocr review`）**: OCR がファイル選定・ルール解決・レビューを行い、OCR 自身がプロバイダーの API でモデルを呼ぶ。実装中のツールに応じて次のプロバイダーとモデルを指定する。
    - Claude Code で実装中: `--provider anthropic --model claude-opus-5-5`
    - Codex で実装中: `--provider openai --model gpt-6.1-terra`
-   - Codex では、サブエージェントの権限は親セッションの権限で上書きされ、既定の権限ではネットワークに届かない。そのため `ocr review` を実行するときだけ、追加権限（`sandbox_permissions: "with_additional_permissions"`、`additional_permissions` の `network.enabled: true` と `file_system.write: ["~/.opencodereview"]`）を求め、ユーザーの承認を得る。承認されないとき、または承認できない実行（無人実行など）では、プロバイダーモードを使う。セッション全体の権限は広げない。
-2. **プロバイダーモード（OCR の Delegation mode、`ocr delegate`）**: API モードが使えないとき（API キーやプロバイダーが未設定、認証エラー、その他 `ocr review` が失敗したとき）に切り替える。`ocr` はファイル選定とルール解決だけを行い、レビュー本体は `ocr-delegate-reviewer` 自身のモデルが行う。切り替えた理由をレポートに書く。
+   - Codex では、サブエージェントの権限は親セッションの権限で上書きされ、既定の権限ではネットワークに届かない。そのため `ocr review` を実行するときだけ、追加権限（`sandbox_permissions: "with_additional_permissions"`、`additional_permissions` の `network.enabled: true` と `file_system.write` に `~/.opencodereview` を展開した絶対パス）を求め、ユーザーの承認を得る。承認されないとき、または承認できない実行（無人実行など）では、プロバイダーモードを使う。セッション全体の権限は広げない。
+2. **プロバイダーモード（OCR の Delegation mode、`ocr delegate`）**: API モードが使えないとき（API キーやプロバイダーが未設定、認証エラー、Codex で追加権限が承認されないか承認できない実行のとき、その他 `ocr review` が失敗したとき）に切り替える。`ocr` はファイル選定とルール解決だけを行い、レビュー本体は `ocr-delegate-reviewer` 自身のモデルが行う。切り替えた理由をレポートに書く。
 
 API キーはユーザーが事前に `ocr config` で設定する。エージェントは API キーの入力・設定や、`ocr config` への秘密情報の書き込みをしない。キーが未設定なら、設定を求めずにプロバイダーモードへ切り替える。`ocr scan` は使わない。
 
