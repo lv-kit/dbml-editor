@@ -1,0 +1,111 @@
+import { page, userEvent } from 'vitest/browser';
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { messages, type Locale } from '$lib/i18n';
+import type { ThemePreference } from '$lib/theme';
+import SettingsDialog from './SettingsDialog.svelte';
+
+function renderDialog(options: { locale?: Locale; themePreference?: ThemePreference } = {}) {
+	const callbacks = {
+		onclose: vi.fn(),
+		onlocalechange: vi.fn(),
+		onthemechange: vi.fn()
+	};
+	const result = render(SettingsDialog, {
+		locale: options.locale ?? 'ja',
+		themePreference: options.themePreference ?? 'system',
+		...callbacks
+	});
+	return { ...callbacks, ...result };
+}
+
+describe('SettingsDialog', () => {
+	it('opens as a labelled modal dialog and takes focus', async () => {
+		renderDialog();
+
+		const dialog = page.getByRole('dialog', {
+			name: messages.ja.settingsTitle
+		});
+		await expect.element(dialog).toBeInTheDocument();
+		await expect.element(dialog).toHaveAttribute('aria-modal', 'true');
+		await expect.element(dialog).toHaveFocus();
+	});
+
+	it('shows the labels for the current locale', async () => {
+		renderDialog({ locale: 'en' });
+
+		await expect
+			.element(page.getByRole('dialog', { name: messages.en.settingsTitle }))
+			.toBeInTheDocument();
+		await expect.element(page.getByLabelText(messages.en.language)).toHaveValue('en');
+		await expect
+			.element(page.getByRole('button', { name: messages.en.closeSettings }))
+			.toBeInTheDocument();
+	});
+
+	it('reports the selected locale', async () => {
+		const { onlocalechange } = renderDialog();
+
+		await userEvent.selectOptions(page.getByLabelText(messages.ja.language), 'es');
+
+		expect(onlocalechange).toHaveBeenCalledExactlyOnceWith('es');
+	});
+
+	it('checks the current theme and reports a new theme choice', async () => {
+		const { onthemechange } = renderDialog({ themePreference: 'light' });
+
+		await expect.element(page.getByRole('radio', { name: messages.ja.lightTheme })).toBeChecked();
+		await page.getByTitle(messages.ja.darkTheme).click();
+
+		expect(onthemechange).toHaveBeenCalledExactlyOnceWith('dark');
+	});
+
+	it('closes from the close button', async () => {
+		const { onclose } = renderDialog();
+
+		await page.getByRole('button', { name: messages.ja.closeSettings }).click();
+
+		expect(onclose).toHaveBeenCalledOnce();
+	});
+
+	it('closes with Escape', async () => {
+		const { onclose } = renderDialog();
+		await expect.element(page.getByRole('dialog')).toHaveFocus();
+
+		await userEvent.keyboard('{Escape}');
+
+		expect(onclose).toHaveBeenCalledOnce();
+	});
+
+	it('closes when the backdrop is clicked but not when the dialog body is clicked', async () => {
+		const { onclose } = renderDialog();
+
+		await page.getByRole('heading', { name: messages.ja.settingsTitle }).click();
+		expect(onclose).not.toHaveBeenCalled();
+
+		// コンポーネントテストでは Tailwind を読み込まず背景が全画面にならないため、
+		// イベントの target が背景そのものになるよう直接クリックする。
+		const backdrop = document.querySelector<HTMLElement>('[role="presentation"]');
+		if (!backdrop) throw new Error('Settings backdrop was not rendered');
+		backdrop.click();
+		expect(onclose).toHaveBeenCalledOnce();
+	});
+
+	it('keeps Tab focus inside the dialog', async () => {
+		renderDialog({ themePreference: 'dark' });
+		const closeButton = page.getByRole('button', {
+			name: messages.ja.closeSettings
+		});
+		const lastRadio = page.getByRole('radio', { name: messages.ja.darkTheme });
+
+		// ダイアログの初期フォーカスが閉じるボタンのフォーカスを奪わないよう、先に待つ。
+		await expect.element(page.getByRole('dialog')).toHaveFocus();
+		await closeButton.click();
+		await expect.element(closeButton).toHaveFocus();
+		await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+		await expect.element(lastRadio).toHaveFocus();
+
+		await userEvent.keyboard('{Tab}');
+		await expect.element(closeButton).toHaveFocus();
+	});
+});
