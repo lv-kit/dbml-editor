@@ -4,10 +4,13 @@ import {
 	canManageMembers,
 	canChangeRole,
 	canEditMemberRole,
+	canInviteWithRole,
 	canAssignRole,
 	canRemoveMember,
 	validateMemberRole,
-	validateEmail
+	validateEmail,
+	memberRoleLabel,
+	formatJapanDate
 } from './members';
 
 describe('validateMemberRole', () => {
@@ -39,10 +42,20 @@ describe('canManageMembers', () => {
 });
 
 describe('canChangeRole', () => {
-	it('allows owner to change any role', () => {
+	it('allows owner to change admin and member roles', () => {
 		expect(canChangeRole('owner', 'member', 'admin')).toBe(true);
 		expect(canChangeRole('owner', 'admin', 'member')).toBe(true);
 		expect(canChangeRole('owner', 'member', 'owner')).toBe(true);
+	});
+
+	it('denies owner from changing another owner role', () => {
+		expect(canChangeRole('owner', 'owner', 'admin')).toBe(false);
+		expect(canChangeRole('owner', 'owner', 'member')).toBe(false);
+		expect(canChangeRole('owner', 'owner', 'admin', { targetIsRequester: false })).toBe(false);
+	});
+
+	it('allows owner to change their own role', () => {
+		expect(canChangeRole('owner', 'owner', 'admin', { targetIsRequester: true })).toBe(true);
 	});
 
 	it('allows admin to promote member to admin', () => {
@@ -100,10 +113,14 @@ describe('canRemoveMember', () => {
 });
 
 describe('canEditMemberRole', () => {
-	it('allows owner to edit any role', () => {
+	it('allows owner to edit admin and member roles and their own role', () => {
 		expect(canEditMemberRole('owner', 'member')).toBe(true);
 		expect(canEditMemberRole('owner', 'admin')).toBe(true);
-		expect(canEditMemberRole('owner', 'owner')).toBe(true);
+		expect(canEditMemberRole('owner', 'owner', { targetIsRequester: true })).toBe(true);
+	});
+
+	it('denies owner from editing another owner role', () => {
+		expect(canEditMemberRole('owner', 'owner')).toBe(false);
 	});
 
 	it('allows admin to edit member role', () => {
@@ -145,6 +162,24 @@ describe('canAssignRole', () => {
 	});
 });
 
+describe('canInviteWithRole', () => {
+	it('allows owner to invite members and admins', () => {
+		expect(canInviteWithRole('owner', 'member')).toBe(true);
+		expect(canInviteWithRole('owner', 'admin')).toBe(true);
+	});
+
+	it('allows admin to invite members only', () => {
+		expect(canInviteWithRole('admin', 'member')).toBe(true);
+		expect(canInviteWithRole('admin', 'admin')).toBe(false);
+	});
+
+	it('denies inviting owners and denies members from inviting', () => {
+		expect(canInviteWithRole('owner', 'owner')).toBe(false);
+		expect(canInviteWithRole('admin', 'owner')).toBe(false);
+		expect(canInviteWithRole('member', 'member')).toBe(false);
+	});
+});
+
 describe('validateEmail', () => {
 	it('accepts valid emails', () => {
 		expect(validateEmail('user@example.com')).toBe(true);
@@ -156,5 +191,20 @@ describe('validateEmail', () => {
 		expect(validateEmail('invalid')).toBe(false);
 		expect(validateEmail('no@domain')).toBe(false);
 		expect(validateEmail('@domain.com')).toBe(false);
+	});
+});
+
+describe('memberRoleLabel', () => {
+	it('labels each role in Japanese and keeps unknown values', () => {
+		expect(memberRoleLabel('owner')).toBe('オーナー');
+		expect(memberRoleLabel('admin')).toBe('管理者');
+		expect(memberRoleLabel('member')).toBe('メンバー');
+		expect(memberRoleLabel('guest')).toBe('guest');
+	});
+});
+
+describe('formatJapanDate', () => {
+	it('formats the date in Japan time regardless of the runtime time zone', () => {
+		expect(formatJapanDate(new Date('2026-12-01T16:00:00Z'))).toBe('2026/12/2');
 	});
 });

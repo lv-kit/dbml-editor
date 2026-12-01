@@ -55,6 +55,31 @@
 
 旧 `auth_provider` / `auth_provider_id` 列は既存スキーマとの互換性のため保持し、新しい認証や認可には使用しない。
 
+### `organization_invitation`
+
+| カラム | 型 | 制約 |
+| --- | --- | --- |
+| `id` | `integer AUTOINCREMENT` | PK |
+| `organization_id` | `integer` | NOT NULL, FK → `organization.id` |
+| `email` | `text` | NOT NULL（`trim().toLowerCase()` で正規化） |
+| `role` | `text` | NOT NULL（`'member'` / `'admin'`） |
+| `invited_by_user_id` | `integer` | NOT NULL, FK → `user.id` |
+| `status` | `text` | NOT NULL, DEFAULT `'pending'` |
+| `expires_at` | `integer` | NOT NULL（作成から7日、epoch ミリ秒） |
+| `created_at` | `integer` | NOT NULL, DEFAULT `unixepoch() * 1000` |
+| `responded_at` | `integer` | NULL 可（承諾・辞退・取消の日時） |
+
+- `status` の値は `'pending'` / `'accepted'` / `'declined'` / `'revoked'` / `'expired'`。DB 制約ではなくアプリ層の取り扱い（[organizations-and-members.md](organizations-and-members.md)）
+- `email` への書き込みは招待作成処理だけで、必ず正規化した値を保存する。照合は正規化済みの値との一致で行い、下記のインデックスをそのまま使う
+- 期限切れの判定は `expires_at` で行う。期限切れの `pending` 行は、同じ宛先へ再招待するときに `'expired'` に更新する
+
+インデックス:
+
+| 名前 | 対象 | 種別 |
+| --- | --- | --- |
+| `organization_invitation_pending_unique` | `organization_id`, `email` | UNIQUE、`WHERE status = 'pending'` |
+| `organization_invitation_email_status_index` | `email`, `status` | 通常 |
+
 ### Better Auth テーブル
 
 認証情報は業務 `user` と分離して保存する。テーブル名は `auth_user`、`auth_session`、`auth_account`、`auth_verification`、`auth_rate_limit`、`auth_email_lock`。Better Auth 由来の列と制約は Better Auth 1.7 の Drizzle スキーマに合わせ、`session_epoch` 列と `auth_email_lock` はこのアプリで追加する。
@@ -116,6 +141,8 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 | `project.user_id`      | `user.id`         | NO ACTION / NO ACTION |
 | `user.organization_id` | `organization.id` | NO ACTION / NO ACTION |
 | `user.auth_user_id`    | `auth_user.id`    | NO ACTION / NO ACTION |
+| `organization_invitation.organization_id` | `organization.id` | NO ACTION / NO ACTION |
+| `organization_invitation.invited_by_user_id` | `user.id` | NO ACTION / NO ACTION |
 | `auth_session.user_id` | `auth_user.id`    | CASCADE / NO ACTION   |
 | `auth_account.user_id` | `auth_user.id`    | CASCADE / NO ACTION   |
 
@@ -126,7 +153,7 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 | 操作         | 影響範囲                                                                                                                                                                                |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | メンバー削除 | 対象 `user` の `deleted_at` のみ。プロジェクトは残る                                                                                                                                    |
-| 組織削除     | 1つの D1 batch で、組織所属ユーザー全員の `project` を論理削除し、所属 `user` の `organization_id` を NULL・`role` を `'member'` に戻し、`organization` を論理削除する。`user` 行は残る |
+| 組織削除     | 1つの D1 batch で、組織所属ユーザー全員の `project` を論理削除し、所属 `user` の `organization_id` を NULL・`role` を `'member'` に戻し、組織の `pending` の `organization_invitation` を `'revoked'` にし、`organization` を論理削除する。`user` 行は残る |
 
 ## マイグレーション
 
@@ -136,6 +163,7 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 - `0002_real_blue_blade.sql`: `auth_email_lock`・`auth_rate_limit` と `auth_account(provider_id, account_id)` の UNIQUE インデックスを作成
 - `0003_common_sugar_man.sql`: `session_epoch` 列と epoch 整合を強制するトリガを作成
 - `0004_thin_victor_mancha.sql`: `user.email` と `user.auth_user_id` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え、`user.organization_id` と `project.user_id` にインデックスを作成
+- `0005_fast_clint_barton.sql`: `organization_invitation` テーブルと、承諾待ち招待の部分ユニークインデックス、宛先と状態のインデックスを作成
 - 生成: `pnpm run db:generate`（`drizzle-kit generate`）
 - ローカル適用: `pnpm run db:migrate`（`wrangler d1 migrations apply DB --local`）
 - スキーマを変更したら **同一コミットで** このドキュメントとマイグレーションを更新する（`.claude/rules/common/doc-sync.md`）

@@ -789,7 +789,8 @@ describe('Better Auth business user linking with local D1', () => {
 			organizationId: fixture.organizationId,
 			userId: target.id,
 			role: 'admin',
-			expectedAuthUserId: targetAuthId
+			expectedAuthUserId: targetAuthId,
+			expectedCurrentRole: 'member'
 		});
 		expect(unlinkRaceResult).toBe(false);
 
@@ -799,7 +800,8 @@ describe('Better Auth business user linking with local D1', () => {
 			organizationId: fixture.organizationId,
 			userId: target.id,
 			role: 'admin',
-			expectedAuthUserId: targetAuthId
+			expectedAuthUserId: targetAuthId,
+			expectedCurrentRole: 'member'
 		});
 		expect(verificationRaceResult).toBe(false);
 

@@ -41,6 +41,7 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 | `/signup/account`                      | → `/login?returnTo=<現在パス>` | email確認後にアカウント情報入力                         | → `/projects`                    |
 | `/projects`, `/projects/[id]`          | → `/login`                     | → `/signup`                                             | 表示                             |
 | `/organizations`, `/organizations/new` | → `/login?returnTo=<現在パス>` | → `/signup`（一覧のみ）                                 | 表示                             |
+| `/invitations`                         | → `/login?returnTo=<現在パス>` | 空の一覧                                                | 自分宛ての招待を表示             |
 
 業務ユーザー未登録の判定は、`auth_user_id` が Better Auth user ID に一致する有効な `user` 行がないこと。
 

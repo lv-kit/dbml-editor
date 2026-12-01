@@ -30,3 +30,10 @@ export function isDuplicateOrganizationSlugError(error: unknown): boolean {
 export function isDuplicateUserAuthIdError(error: unknown): boolean {
 	return errorChainIncludes(error, 'UNIQUE constraint failed: user.auth_user_id');
 }
+
+export function isDuplicatePendingInvitationError(error: unknown): boolean {
+	return errorChainIncludes(
+		error,
+		'UNIQUE constraint failed: organization_invitation.organization_id, organization_invitation.email'
+	);
+}

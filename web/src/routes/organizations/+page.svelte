@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Card } from '$lib/components/ui/card';
+	import { Alert, AlertDescription } from '$lib/components/ui/alert';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { Building2, Plus, Users } from '@lucide/svelte';
 
@@ -14,7 +15,15 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="mt-8">
+	<div class="mt-8 space-y-6">
+		{#if data.pendingInvitationCount > 0}
+			<Alert>
+				<AlertDescription>
+					組織への招待が届いています（{data.pendingInvitationCount}件）。
+					<a href="/invitations" class="font-medium underline underline-offset-4">招待を確認する</a>
+				</AlertDescription>
+			</Alert>
+		{/if}
 		{#if data.organizations.length === 0}
 			<div
 				class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 py-16 text-center"

@@ -10,13 +10,23 @@ export function canManageMembers(userRole: MemberRole): boolean {
 	return userRole === 'owner' || userRole === 'admin';
 }
 
+export interface RoleChangeTarget {
+	/** True when the requesting user is changing their own role. */
+	targetIsRequester?: boolean;
+}
+
 export function canChangeRole(
 	requestingUserRole: MemberRole,
 	targetCurrentRole: MemberRole,
-	newRole: MemberRole
+	newRole: MemberRole,
+	target: RoleChangeTarget = {}
 ): boolean {
 	if (!canManageMembers(requestingUserRole)) return false;
-	if (requestingUserRole === 'owner') return true;
+	// An owner cannot change another owner, matching canRemoveMember. Keeping at least one owner
+	// on self-demotion needs the owner count, so the server checks it separately.
+	if (requestingUserRole === 'owner') {
+		return targetCurrentRole !== 'owner' || target.targetIsRequester === true;
+	}
 	// admin can change member role, but cannot promote to owner
 	if (requestingUserRole === 'admin') {
 		return targetCurrentRole === 'member' && newRole !== 'owner';
@@ -35,10 +45,13 @@ export function canRemoveMember(requestingUserRole: MemberRole, targetRole: Memb
 
 export function canEditMemberRole(
 	requestingUserRole: MemberRole,
-	targetCurrentRole: MemberRole
+	targetCurrentRole: MemberRole,
+	target: RoleChangeTarget = {}
 ): boolean {
 	if (!canManageMembers(requestingUserRole)) return false;
-	if (requestingUserRole === 'owner') return true;
+	if (requestingUserRole === 'owner') {
+		return targetCurrentRole !== 'owner' || target.targetIsRequester === true;
+	}
 	// admin can only edit members' roles, not other admins or owners
 	if (requestingUserRole === 'admin') return targetCurrentRole === 'member';
 	return false;
@@ -50,6 +63,37 @@ export function canAssignRole(requestingUserRole: MemberRole, roleToAssign: Memb
 	// admin cannot assign owner role
 	if (requestingUserRole === 'admin') return roleToAssign !== 'owner';
 	return false;
+}
+
+/**
+ * Roles an invitation may carry: owners invite members or admins, admins invite members only.
+ */
+export function canInviteWithRole(
+	requestingUserRole: MemberRole,
+	invitedRole: MemberRole
+): boolean {
+	if (requestingUserRole === 'owner') return invitedRole === 'member' || invitedRole === 'admin';
+	if (requestingUserRole === 'admin') return invitedRole === 'member';
+	return false;
+}
+
+const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
+	owner: 'オーナー',
+	admin: '管理者',
+	member: 'メンバー'
+};
+
+/** Japanese display label for a role; unknown values are shown as stored. */
+export function memberRoleLabel(role: string): string {
+	return validateMemberRole(role) ? MEMBER_ROLE_LABELS[role] : role;
+}
+
+/**
+ * Format a date for display in Japan time. A fixed time zone keeps the server-rendered text and
+ * the hydrated text identical regardless of where each runs.
+ */
+export function formatJapanDate(date: Date): string {
+	return date.toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo' });
 }
 
 export function validateEmail(email: string): boolean {

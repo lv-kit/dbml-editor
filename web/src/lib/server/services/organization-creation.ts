@@ -2,6 +2,10 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { organization, user } from '$lib/server/db/schema';
 import type { DbClient } from '$lib/server/db';
 
+/**
+ * Create an organization owned by an unaffiliated user. Returns null without changes when the
+ * user is missing, deleted, or already belongs to an organization (single affiliation).
+ */
 export async function createOrganizationForOwner(
 	db: DbClient,
 	params: { name: string; slug: string; userId: number }
@@ -19,7 +23,9 @@ export async function createOrganizationForOwner(
 						deletedAt: sql<Date | null>`null`.as('deletedAt')
 					})
 					.from(user)
-					.where(and(eq(user.id, params.userId), isNull(user.deletedAt)))
+					.where(
+						and(eq(user.id, params.userId), isNull(user.organizationId), isNull(user.deletedAt))
+					)
 			)
 			.returning({ id: organization.id }),
 		db
@@ -28,7 +34,7 @@ export async function createOrganizationForOwner(
 				organizationId: sql`(select ${organization.id} from ${organization} where ${organization.slug} = ${params.slug})`,
 				role: 'owner'
 			})
-			.where(and(eq(user.id, params.userId), isNull(user.deletedAt)))
+			.where(and(eq(user.id, params.userId), isNull(user.organizationId), isNull(user.deletedAt)))
 			.returning({ id: user.id })
 	]);
 
