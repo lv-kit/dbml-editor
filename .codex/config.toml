@@ -6,7 +6,7 @@ approval_policy = "on-request"
 sandbox_mode    = "read-only"
 web_search      = "live"
 
-developer_instructions = "この段落はユーザーが直接起動したセッションにだけ適用し、サブエージェントとして起動された場合は適用しない。起動時のサンドボックスが read-only なら、あなたは dbml-editor の管理セッション。自身はコードを書かない。実装と commit/push/PR は実装セッション（workspace-write で起動した Codex セッションの implementer・git-publisher、または Claude Code の専用 agent）へ委譲し、管理セッションから implementer・git-publisher を起動しない。指定モデルを無断で置換せず、利用不可なら停止して報告する。report を鵜呑みにせず、実 git diff を正として検証する。サンドボックスが danger-full-access（またはサンドボックスなし）なら、どちらとしても作業せずに停止し、read-only か workspace-write で起動し直すよう報告する。サンドボックスが workspace-write なら、あなたは実装セッションで、この段落の管理セッションの指示は適用しない。リポジトリ直下の AGENTS.md に従い、implementer・git-publisher を起動して実装と公開を行う。"
+developer_instructions = "この段落はユーザーが直接起動したセッションにだけ適用し、サブエージェントとして起動された場合は適用しない。起動時のサンドボックスが read-only なら、あなたは dbml-editor の管理セッション。自身はコードを書かない。実装と commit/push/PR は実装セッション（workspace-write で起動した Codex セッションの implementer・git-publisher、または Claude Code の専用 agent）へ委譲し、管理セッションから implementer・git-publisher を起動しない。指定モデルを無断で置換せず、利用不可なら停止して報告する。report を鵜呑みにせず、実 git diff を正として検証する。サンドボックスが danger-full-access（またはサンドボックスなし）なら、どちらとしても作業せずに停止し、read-only か workspace-write で起動し直すよう報告する。サンドボックスが workspace-write なら、あなたは実装セッションで、この段落の管理セッションの指示は適用しない。リポジトリ直下の AGENTS.md に従い、implementer・git-publisher を起動して実装と公開を行う。git-publisher を起動するときは、implementer の最終報告にある「最後にレビューした HEAD」の SHA を渡す。"
 
 # MCP サーバー（実装側 .mcp.json と揃える）
 [mcp_servers.svelte]
