@@ -28,7 +28,7 @@
 | 項目 | 内容 |
 |---|---|
 | 組織詳細の2系統 | `/organizations/[id]`（管理者追加・組織削除）と `/organizations/[slug]/members`（メンバー追加・ロール変更・削除）が並存し、メンバー一覧表示が重複する。組織一覧からは `slug` 系のみリンクされている |
-| エディタ実装の二重管理 | `DbmlCodeEditor.svelte` / `DbmlDiagram.svelte` / `dbml-diagram-parser.ts` / `dbml-diagram-layout.ts` / `dbml-validator.ts` を両アプリが個別に保持する。`code-editor-theme.ts` / `diagram-palette.ts` / `SplitPane.svelte` / `EditorStatus.svelte` / `editor-layout.ts` も同様に両アプリで同一内容を持つ。差分は `dbml-studio/` 側の `locale` prop と文言のローカライズ（`DbmlDiagram` / `HelpTooltip`）、`DbmlDiagram` のキーボードイベント登録位置（web は `onMount` 内、dbml-studio は別の `$effect`）、`validateDbml` の空メッセージ引数のみ。**片方だけ変更すると仕様差分が生まれる**（`AGENTS.md` の禁止事項） |
+| エディタ実装の二重管理 | `DbmlCodeEditor.svelte` / `DbmlDiagram.svelte` / `dbml-diagram-parser.ts` / `dbml-diagram-layout.ts` / `dbml-diagram-mutation.ts` / `dbml-validator.ts` を両アプリが個別に保持する。`code-editor-theme.ts` / `diagram-palette.ts` / `SplitPane.svelte` / `EditorStatus.svelte` / `editor-layout.ts` も同様に両アプリで同一内容を持つ。差分は `dbml-studio/` 側の `locale` prop と文言のローカライズ（`DbmlDiagram` / `HelpTooltip`）、`DbmlDiagram` のキーボードイベント登録位置（web は `onMount` 内、dbml-studio は別の `$effect`）、`validateDbml` の空メッセージ引数のみ。**片方だけ変更すると仕様差分が生まれる**（`AGENTS.md` の禁止事項） |
 | ロール判定の配置 | `web/src/lib/members.ts`（画面表示と `[slug]/members` アクション用）と `web/src/lib/server/services/organization.ts`（`canAddAdmin` / `canDeleteOrganization`）にロール判定が分かれている |
 
 ## 実装上の注意点
