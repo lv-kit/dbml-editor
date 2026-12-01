@@ -8,7 +8,7 @@ import { authUser, organization, organizationInvitation, user } from '$lib/serve
 import { actions, load } from './+page.server';
 
 // ロール別の許可・拒否は services/organization-invitation.spec.ts が網羅しているため、
-// ここではそこにない未認証・組織なし・入力検証の分岐だけを確認する。
+// ここではそこにない未認証・組織なし・除名済みの実行者・入力検証の分岐だけを確認する。
 
 type TestSession = { uid: string; email: string } | null;
 type LoadEvent = Parameters<typeof load>[0];
@@ -59,7 +59,12 @@ describe('organization invitation management route boundaries with local D1', ()
 			organizationId: createdOrganization.id,
 			authUserId
 		});
-		return { id: createdOrganization.id, slug, ownerSession: { uid: authUserId, email } };
+		return {
+			id: createdOrganization.id,
+			slug,
+			ownerAuthUserId: authUserId,
+			ownerSession: { uid: authUserId, email }
+		};
 	}
 
 	function pageUrl(slug: string) {
@@ -167,5 +172,31 @@ describe('organization invitation management route boundaries with local D1', ()
 				expect(result).toMatchObject({ status: 400, data: { error: '無効な招待IDです' } });
 			}
 		);
+	});
+
+	describe('removed executor', () => {
+		it('rejects a removed owner whose session is still valid', async () => {
+			const org = await createOrganizationWithOwner();
+			await db
+				.update(user)
+				.set({ deletedAt: new Date() })
+				.where(eq(user.authUserId, org.ownerAuthUserId));
+
+			await expect(load(loadEvent(org.ownerSession, org.slug))).rejects.toMatchObject({
+				status: 403
+			});
+			expect(
+				await actions.create(
+					actionEvent(org.ownerSession, org.slug, {
+						email: 'invitee@example.test',
+						role: 'member'
+					})
+				)
+			).toMatchObject({ status: 403 });
+			expect(
+				await actions.revoke(actionEvent(org.ownerSession, org.slug, { invitationId: '1' }))
+			).toMatchObject({ status: 403 });
+			expect(await countInvitations(org.id)).toBe(0);
+		});
 	});
 });

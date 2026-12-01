@@ -464,4 +464,40 @@ describe('organization member management routes with local D1', () => {
 			expect(result).toMatchObject({ status: 400, data: { error: message } });
 		});
 	});
+
+	describe('removed executor', () => {
+		async function removeUser(userId: number) {
+			await db.update(user).set({ deletedAt: new Date() }).where(eq(user.id, userId));
+		}
+
+		it('rejects a removed admin whose session is still valid', async () => {
+			const org = await createOrganization();
+			await removeUser(org.admin.id);
+			const email = `${nextLabel('after-removal')}@example.test`;
+
+			await expect(load(loadEvent(org.admin.session, org.slug))).rejects.toMatchObject({
+				status: 403
+			});
+			expect(
+				await actions.add(
+					actionEvent(org.admin.session, org.slug, { name: 'New', email, role: 'member' })
+				)
+			).toMatchObject({ status: 403 });
+			expect(
+				await actions.updateRole(
+					actionEvent(org.admin.session, org.slug, {
+						targetUserId: String(org.member.id),
+						role: 'admin'
+					})
+				)
+			).toMatchObject({ status: 403 });
+			expect(
+				await actions.remove(
+					actionEvent(org.admin.session, org.slug, { targetUserId: String(org.member.id) })
+				)
+			).toMatchObject({ status: 403 });
+			expect(await countUsersByEmail(email)).toBe(0);
+			expect(await readUser(org.member.id)).toEqual({ role: 'member', deletedAt: null });
+		});
+	});
 });

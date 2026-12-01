@@ -283,4 +283,25 @@ describe('organization detail routes with local D1', () => {
 			expect(await isOrganizationDeleted(org.id)).toBe(false);
 		});
 	});
+
+	describe('removed executor', () => {
+		it('rejects a removed owner whose session is still valid', async () => {
+			const org = await createOrganization();
+			await db.update(user).set({ deletedAt: new Date() }).where(eq(user.id, org.owner.id));
+
+			await expect(load(loadEvent(org.owner.session, String(org.id)))).rejects.toMatchObject({
+				status: 303
+			});
+			expect(
+				await actions.addAdmin(
+					actionEvent(org.owner.session, String(org.id), { email: org.member.email })
+				)
+			).toMatchObject({ status: 401 });
+			expect(await actions.delete(actionEvent(org.owner.session, String(org.id)))).toMatchObject({
+				status: 401
+			});
+			expect(await readRole(org.member.id)).toBe('member');
+			expect(await isOrganizationDeleted(org.id)).toBe(false);
+		});
+	});
 });
