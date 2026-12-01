@@ -117,9 +117,11 @@
 	async function save() {
 		isSaving = true;
 		saveError = null;
+		// Edits made while the request is in flight are not part of it and must stay unsaved.
+		const savingContent = content;
 		try {
 			const formData = new FormData();
-			formData.set('dbmlContent', content);
+			formData.set('dbmlContent', savingContent);
 
 			const response = await fetch(`/projects/${project.id}?/save`, {
 				method: 'POST',
@@ -127,7 +129,7 @@
 			});
 
 			if (response.ok) {
-				savedContent = content;
+				savedContent = savingContent;
 			} else {
 				saveError = '保存に失敗しました。時間をおいて再度お試しください。';
 			}

@@ -40,8 +40,10 @@ pnpm run tauri:build:windows    # nsis, msi
 
 ```sh
 pnpm run check   # svelte-kit sync + svelte-check
-pnpm run test    # Vitest
+pnpm run test    # Vitest（*.svelte.spec.ts は Playwright の Chromium で実行）
 ```
+
+コンポーネントテストは Playwright の Chromium を使う。初回は `pnpm exec playwright install chromium` でブラウザを入れる。
 
 ## Recommended IDE Setup
 
