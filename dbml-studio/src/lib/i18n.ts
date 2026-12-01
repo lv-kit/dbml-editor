@@ -18,6 +18,8 @@ export const messages = {
 		viewMode: '表示切替',
 		diagramKeyboardHelp: '矢印キーでテーブルを選択し、Deleteで削除、Escapeで選択解除できます。',
 		selected: '選択中',
+		deleteFailed: 'ダイアグラムから削除できませんでした。DBMLを直接編集してください。',
+		addRefFailed: '関連を追加できませんでした。DBMLを直接編集してください。',
 		emptyDiagram: 'DBMLを入力するとダイアグラムが表示されます',
 		appName: 'DBML Studio',
 		language: '言語',
@@ -77,6 +79,8 @@ export const messages = {
 		diagramKeyboardHelp:
 			'Use arrow keys to select tables, Delete to remove one, and Escape to clear the selection.',
 		selected: 'Selected',
+		deleteFailed: 'Could not delete this from the diagram. Edit the DBML directly.',
+		addRefFailed: 'Could not add the relationship. Edit the DBML directly.',
 		emptyDiagram: 'Enter DBML to display the diagram',
 		appName: 'DBML Studio',
 		language: 'Language',
@@ -136,6 +140,8 @@ export const messages = {
 		diagramKeyboardHelp:
 			'Usa las flechas para seleccionar tablas, Delete para eliminar una y Escape para quitar la selección.',
 		selected: 'Seleccionado',
+		deleteFailed: 'No se pudo eliminar desde el diagrama. Edita el DBML directamente.',
+		addRefFailed: 'No se pudo añadir la relación. Edita el DBML directamente.',
 		emptyDiagram: 'Introduce DBML para mostrar el diagrama',
 		appName: 'DBML Studio',
 		language: 'Idioma',
