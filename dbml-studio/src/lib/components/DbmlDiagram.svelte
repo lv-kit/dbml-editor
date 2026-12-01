@@ -8,6 +8,11 @@
 		type DiagramTable,
 		type ParsedDiagram
 	} from './dbml-diagram-parser';
+	import {
+		removeFieldFromDbml,
+		removeRefFromDbml,
+		removeTableFromDbml
+	} from './dbml-diagram-mutation';
 	import { diagramPalette, zoomPercent, zoomViewBox } from './diagram-palette';
 	import { Maximize, Minus, Plus } from '@lucide/svelte';
 
@@ -455,204 +460,26 @@
 		containerEl?.focus();
 	}
 
-	function cleanupDbml(text: string): string {
-		const lines = text.split('\n');
-		const cleaned: string[] = [];
-		for (const line of lines) {
-			if (line.trim() === '' && cleaned.length > 0 && cleaned[cleaned.length - 1].trim() === '') {
-				continue;
-			}
-			cleaned.push(line);
-		}
-		while (cleaned.length > 0 && cleaned[cleaned.length - 1].trim() === '') {
-			cleaned.pop();
-		}
-		return cleaned.join('\n') + '\n';
-	}
-
 	function removeRef(ref: DiagramRef) {
 		if (!onchange) return;
-		const fromTo = `${ref.fromTable}.${ref.fromField}`;
-		const toTo = `${ref.toTable}.${ref.toField}`;
-
-		const lines = dbml.split('\n');
-
-		// 1. Try standalone Ref: line removal
-		let foundStandalone = false;
-		const filteredLines = lines.filter((line) => {
-			const trimmed = line.trim();
-			if (trimmed.startsWith('Ref') && trimmed.includes(fromTo) && trimmed.includes(toTo)) {
-				foundStandalone = true;
-				return false;
-			}
-			return true;
-		});
-
-		if (foundStandalone) {
-			onchange(cleanupDbml(filteredLines.join('\n')));
-			selection = null;
-			return;
-		}
-
-		// 2. Try inline ref removal (e.g. field_name type [ref: > table.field, ...])
-		const candidates = [
-			{ table: ref.fromTable, field: ref.fromField, target: toTo },
-			{ table: ref.toTable, field: ref.toField, target: fromTo }
-		];
-
-		let insideTable = false;
-		let currentTable = '';
-		let braceDepth = 0;
-
-		for (let i = 0; i < lines.length; i++) {
-			const trimmed = lines[i].trim();
-
-			if (!insideTable) {
-				const tableMatch = trimmed.match(/^Table\s+(\S+)\s*\{/);
-				if (tableMatch) {
-					insideTable = true;
-					currentTable = tableMatch[1];
-					braceDepth = 1;
-				}
-				continue;
-			}
-
-			for (const ch of trimmed) {
-				if (ch === '{') braceDepth++;
-				else if (ch === '}') braceDepth--;
-			}
-
-			if (braceDepth <= 0) {
-				insideTable = false;
-				continue;
-			}
-
-			for (const cand of candidates) {
-				if (currentTable !== cand.table) continue;
-
-				const fieldMatch = trimmed.match(/^(\S+)\s+/);
-				if (!fieldMatch || fieldMatch[1] !== cand.field) continue;
-
-				const targetEsc = cand.target.replace(/\./g, '\\.');
-				const refPattern = new RegExp(`ref:\\s*[><\\-]\\s*${targetEsc}`);
-				if (!refPattern.test(lines[i])) continue;
-
-				let newLine = lines[i];
-
-				// Try: ", ref: X target" (ref preceded by comma)
-				const p1 = new RegExp(`,\\s*ref:\\s*[><\\-]\\s*${targetEsc}`);
-				if (p1.test(newLine)) {
-					newLine = newLine.replace(p1, '');
-				} else {
-					// Try: "ref: X target, " (ref followed by comma)
-					const p2 = new RegExp(`ref:\\s*[><\\-]\\s*${targetEsc}\\s*,\\s*`);
-					if (p2.test(newLine)) {
-						newLine = newLine.replace(p2, '');
-					} else {
-						// ref is the only annotation
-						newLine = newLine.replace(refPattern, '');
-					}
-				}
-
-				// Clean up empty brackets
-				newLine = newLine.replace(/\[\s*\]/, '');
-
-				lines[i] = newLine;
-				onchange(cleanupDbml(lines.join('\n')));
-				selection = null;
-				return;
-			}
-		}
+		const updated = removeRefFromDbml(dbml, ref);
+		if (updated === null) return;
+		onchange(updated);
+		selection = null;
 	}
 
 	function removeTable(tableName: string) {
 		if (!onchange) return;
-		const lines = dbml.split('\n');
-		const newLines: string[] = [];
-		let insideTarget = false;
-		let braceDepth = 0;
-
-		for (const line of lines) {
-			const trimmed = line.trim();
-			if (!insideTarget) {
-				const tableMatch = trimmed.match(/^Table\s+(\S+)\s*\{/);
-				if (tableMatch && tableMatch[1] === tableName) {
-					insideTarget = true;
-					braceDepth = 1;
-					continue;
-				}
-				newLines.push(line);
-			} else {
-				for (const ch of trimmed) {
-					if (ch === '{') braceDepth++;
-					else if (ch === '}') braceDepth--;
-				}
-				if (braceDepth <= 0) {
-					insideTarget = false;
-				}
-			}
-		}
-
-		// Also remove Ref lines that reference this table
-		const filtered = newLines.filter((line) => {
-			const trimmed = line.trim();
-			if (!trimmed.startsWith('Ref')) return true;
-			if (trimmed.includes(`${tableName}.`)) return false;
-			return true;
-		});
-
 		const { [tableName]: _, ...rest } = tablePositions;
 		tablePositions = rest;
 
-		onchange(cleanupDbml(filtered.join('\n')));
+		onchange(removeTableFromDbml(dbml, tableName));
 		selection = null;
 	}
 
 	function removeField(tableName: string, fieldName: string) {
 		if (!onchange) return;
-		const lines = dbml.split('\n');
-		const newLines: string[] = [];
-		let insideTarget = false;
-		let braceDepth = 0;
-
-		for (const line of lines) {
-			const trimmed = line.trim();
-			if (!insideTarget) {
-				const tableMatch = trimmed.match(/^Table\s+(\S+)\s*\{/);
-				if (tableMatch && tableMatch[1] === tableName) {
-					insideTarget = true;
-					braceDepth = 1;
-					newLines.push(line);
-					continue;
-				}
-				newLines.push(line);
-			} else {
-				for (const ch of trimmed) {
-					if (ch === '{') braceDepth++;
-					else if (ch === '}') braceDepth--;
-				}
-				if (braceDepth <= 0) {
-					insideTarget = false;
-					newLines.push(line);
-					continue;
-				}
-				const fieldMatch = trimmed.match(/^(\S+)\s+/);
-				if (fieldMatch && fieldMatch[1] === fieldName) {
-					continue; // skip this field line
-				}
-				newLines.push(line);
-			}
-		}
-
-		// Also remove Ref lines that reference this specific field
-		const filtered = newLines.filter((line) => {
-			const trimmed = line.trim();
-			if (!trimmed.startsWith('Ref')) return true;
-			if (trimmed.includes(`${tableName}.${fieldName}`)) return false;
-			return true;
-		});
-
-		onchange(cleanupDbml(filtered.join('\n')));
+		onchange(removeFieldFromDbml(dbml, tableName, fieldName));
 		selection = null;
 	}
 
