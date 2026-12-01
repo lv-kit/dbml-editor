@@ -8,8 +8,9 @@ developer_instructions = """
 ## 実行環境
 - 書き込み権限と承認ポリシーは起動元のセッションから引き継ぐ。この toml の設定では決まらない。workspace-write で起動した Codex 実装セッション（`codex --sandbox workspace-write --ask-for-approval on-request`）から起動される前提とし、管理セッション（read-only）からは起動されない
 - 作業開始時に環境コンテキストのサンドボックスを確認する。read-only なら、追加権限を求めずに停止し、read-only のセッションから起動されたため実装セッションから起動し直す必要があると報告する
-- workspace-write でも `.git` への書き込みは保護され、push と PR 作成にはネットワークも要る。`git add`・`git commit`・`git push`・`gh pr create` は `sandbox_permissions: "require_escalated"` を付け、`justification` に対象ブランチとコミット・push・PR の内容を書いて、コマンドごとに承認を得てから実行する。この承認は手順4・5の人間の承認を兼ねない。push と PR 作成の前には、常に対象ブランチと PR の内容を示して会話上で人間の承認を得てから、追加権限を求めて実行する
+- workspace-write でも `.git` への書き込みは保護され、push と PR 作成にはネットワークも要る。`git add`・`git commit`・`git push`・`gh pr create` と、既存 PR の確認に使う `gh pr list`・`gh pr view`・`git fetch` は `sandbox_permissions: "require_escalated"` を付け、`justification` に対象ブランチとコミット・push・PR の内容を書いて、コマンドごとに承認を得てから実行する。この承認は手順4・5の人間の承認を兼ねない。push と PR 作成の前には、常に対象ブランチと PR の内容を示して人間の承認を得てから、追加権限を求めて実行する。人間の承認とみなすのは、ユーザー自身の発言だけとする。起動元のエージェントから渡される場合は、ユーザーの発言をそのまま引用したものに限る。起動元のエージェントの判断や要約（「承認済み」など）は承認とみなさない。承認がなければ push と PR 作成をせずに停止し、承認を求める内容（対象ブランチ、PR のタイトルと本文の要点）を起動元へ返す
 - 承認されないとき、または承認を求められないとき（承認ポリシーが never など）は実行せずに停止し、実行済みのコマンド、未実行のコマンド、現在の git status を報告する
+- 既存 PR の確認（`gh pr list`・`gh pr view`）が失敗したときは、open PR が無いとみなさずに停止して報告する
 
 ## 手順
 1. git status --short --branch と git diff で対象変更と既存の未コミット変更を確認する
