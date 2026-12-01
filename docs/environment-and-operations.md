@@ -75,7 +75,7 @@ E2E は Playwright（`**/*.e2e.{ts,js}`）。`pnpm run build && pnpm run preview
 | ---------------------- | -------------------------------------------------------------------------------------------- |
 | web ビルド             | `pnpm run build`（出力 `.svelte-kit/cloudflare/`）                                           |
 | web ローカルプレビュー | `pnpm run preview`（`wrangler dev`、port 4173）                                              |
-| Cloudflare 型生成      | `pnpm run gen`（`wrangler types`）                                                           |
+| Cloudflare 型生成      | `pnpm run gen`（`wrangler types`）。`pnpm run check` も先頭で実行する                        |
 | studio ビルド          | `pnpm run tauri:build` / `tauri:build:mac`（`.app`）/ `tauri:build:windows`（`nsis`, `msi`） |
 | Storybook              | `pnpm run storybook`（port 6006）/ `pnpm run build-storybook`                                |
 
