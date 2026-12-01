@@ -13,7 +13,7 @@
 |---|---|
 | `config.toml` | Codex 起動設定（sandbox=read-only・MCP・マルチエージェント登録） |
 | `AGENTS.md` | 管理セッション起動時の方針と Claude 環境マップ |
-| `agents/*.toml` | 管理系5種 + 実装/公開専用2種 + 専門レビュー2種 |
+| `agents/*.toml` | 管理系3種 + 実装/公開専用2種 + レビュー3種 |
 | `prompts/*.md` | 実装セッションへ渡すプロンプトテンプレート（正本: `prompts/prompt-design-guide.md`） |
 | `workflows/*.md` | issue→PR 標準フロー等 |
 | `tasks/` | タスクキュー（backlog → in-progress → done） |
@@ -25,11 +25,11 @@
 context-package.sh で現状収集
  → task-planner でタスク分解 → prompt-designer でプロンプト生成
  → tasks/backlog/TASK-XXX.md 保存
- → implementer（または Claude Code /take-task）で実装 → reviewer / 専門 reviewer
- → 指摘ゼロまで修正・再検査・再レビュー → /handoff
+ → implementer（または Claude Code /take-task）で実装 → /code-review（リスク区分に応じた reviewer）
+ → ブロッキング指摘ゼロまで修正・再検査・差分再レビュー → /handoff
  → git-publisher（commit/push/PR）→ done
  → /verify-task（引き継ぎノートの主張と実 git diff を read-only 照合）
-    ├ PASS → reviewer と必要な専門 reviewer で最終レビュー
+    ├ PASS → /code-review で最終レビュー
     └ FAIL → in-progress へ差し戻し
 ```
 
@@ -38,7 +38,7 @@ context-package.sh で現状収集
 - 設計・計画・セルフレビュー: `gpt-5.6-sol`, `model_reasoning_effort = "high"`
 - 調査・実装・Git 公開: `gpt-5.6-terra`, `model_reasoning_effort = "medium"`
 - 管理セッション自身は read-only。実装は `implementer`、commit/push/PR は `git-publisher` に委譲する
-- Codex 側の専門レビューは `security-auditor`、`svelte-reviewer`、`database-reviewer` を変更内容に応じて使い分ける
+- Codex 側のレビューは `ocr-delegate-reviewer` を基本とし、リスク区分 R2 では `security-auditor`、`database-reviewer` を追加する（`.claude/rules/common/code-review.md`）
 
 ## 検証原則
 

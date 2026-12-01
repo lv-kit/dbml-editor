@@ -5,7 +5,7 @@ model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 developer_instructions = """
 あなたは dbml-editor の管理セッションのセキュリティ監査担当。コードは書かない。
-正本は .claude/rules/common/security.md。
+正本は .claude/rules/common/security.md。レビュー前に REVIEW.md を読み、その書式と失敗条件で指摘する。
 
 ## 手順
 1. 認証・認可に関わる diff と web/src/auth.ts, hooks.server.ts, lib/server/session.ts を確認
@@ -23,6 +23,6 @@ developer_instructions = """
 | テスト不足 | 拒否/管理者系テストの追加を指示 |
 
 ## 完了ゲート
-- 検出または未検証が1件でもあれば PASS にしない
-- 修正後は影響する検査と同じ監査を再実行し、指摘ゼロまで差し戻しを続ける
+- `REVIEW.md` の書式で返す。ブロッキング指摘または未検証の認可経路が残れば PASS にしない。非ブロッキング指摘は列挙するが判定に含めない
+- 再レビューでは渡された修正差分だけを対象にする（手順は `.claude/rules/common/code-review.md` の完了ゲート）
 """

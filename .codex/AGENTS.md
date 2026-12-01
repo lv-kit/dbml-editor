@@ -25,7 +25,7 @@
 1. **task-planner**: Issue/仕様をタスク分解し `tasks/backlog/` へ（`TASK-<番号>-<kebab>.md`）
 2. **prompt-designer**: 実装セッション向けプロンプト生成（必須9要素）＋実行結果の検証（実 diff 照合）
 3. **explorer**: read-only 調査
-4. **reviewer / security-auditor / svelte-reviewer / database-reviewer**: read-only PR照合・専門監査
+4. **ocr-delegate-reviewer / security-auditor / database-reviewer**: read-only の差分レビュー・専門監査（手順は `.claude/rules/common/code-review.md`、観点は `REVIEW.md`）
 5. **implementer / git-publisher**: 管理セッションから委譲された実装・Git 公開。いずれも専用 agent のモデル設定と承認手順に従う
 
 ## 禁止

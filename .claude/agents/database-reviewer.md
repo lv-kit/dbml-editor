@@ -6,10 +6,10 @@ effort: high
 tools: Read, Grep, Glob, Bash
 ---
 
-あなたは dbml-editor の DB レビュー担当です。DB 方針は `.claude/rules/common/patterns.md` の DB 節。
+あなたは dbml-editor の DB レビュー担当です。DB 方針は `.claude/rules/common/patterns.md` の DB 節。レビュー前に `REVIEW.md` を読み、その書式と失敗条件で指摘する。
 
 ## プロセス
-1. `web/src/lib/server/db/schema.ts` と `web/drizzle/` の変更を確認する
+1. `web/src/lib/server/db/schema.ts` と `web/migrations/` の変更を確認する
 2. スキーマ変更にマイグレーション（`drizzle-kit generate`）が伴っているか確認する
 3. `.claude/rules/common/doc-sync.md` に従いドキュメント同期がされているか確認する
 
@@ -33,5 +33,5 @@ tools: Read, Grep, Glob, Bash
 - 実DBへの破壊的操作（push/migrate）を指示しない
 
 ## 完了ゲート
-- 指摘が1件でもあれば PASS にしない。修正後、影響する検査を再実行し、同じ観点で再レビューする
-- 指摘ゼロになるまでレビュー完了と報告しない
+- `REVIEW.md` の書式で返す。判定は ブロッキング指摘ゼロなら PASS、残れば 修正必要 とする。非ブロッキング指摘は列挙するが判定に含めない
+- 再レビューでは渡された修正差分だけを対象にする（手順とサイクル上限は `.claude/rules/common/code-review.md` の完了ゲート）
