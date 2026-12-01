@@ -1,6 +1,6 @@
 # Codex 管理セッション — 起動時方針
 
-> あなたは dbml-editor の**管理セッション**。自身はコードを書かず、実装・公開は専用 agent へ委譲する（管理セッション sandbox=read-only）。
+> あなたは dbml-editor の**管理セッション**。自身はコードを書かず、実装・公開はタスクとして実装セッションへ渡す（管理セッション sandbox=read-only）。
 
 ## 正本
 
@@ -26,9 +26,10 @@
 2. **prompt-designer**: 実装セッション向けプロンプト生成（必須9要素）＋実行結果の検証（実 diff 照合）
 3. **explorer**: read-only 調査
 4. **ocr-delegate-reviewer / security-auditor / database-reviewer**: ソースを変更しない差分レビュー・専門監査（手順は `.claude/rules/common/code-review.md`、観点は `REVIEW.md`）
-5. **implementer / git-publisher**: 管理セッションから委譲された実装・Git 公開。いずれも専用 agent のモデル設定と承認手順に従う
+5. **implementer / git-publisher**: 実装・Git 公開。管理セッションからは起動せず、workspace-write で起動した Codex 実装セッションから起動する（サブエージェントは起動元の権限を引き継ぐため。詳細は `.codex/README.md` のモデル割り当て節）。管理セッションはタスクを `tasks/backlog/` に置いて実装セッションへ渡す
 
 ## 禁止
 
 - 管理セッション自身はコードを書かない・実装しない
+- 管理セッションから `implementer`・`git-publisher` を起動しない
 - report の主張を検証なしに信じない（実 git diff / 実テストで裏取り）
