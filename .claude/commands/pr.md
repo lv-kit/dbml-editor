@@ -6,8 +6,8 @@ description: セルフレビュー付きで PR を作成/更新する（base=mai
 base=`main` 固定で PR を作成する。詳細は `.claude/workflows/pr.md`。
 
 ## 手順
-1. `/code-review` と変更内容に応じた専門 reviewer を実差分へ実行する
-2. 指摘があれば修正し、影響する検査を再実行して同じ reviewer を再実行する。全 reviewer の指摘ゼロを確認する
+1. `/code-review` を実差分へ実行する
+2. `.claude/rules/common/code-review.md` の完了ゲートを満たしていることを確認する
 3. `/ci-all` が緑であることを確認する。レビュー後に変更が入った場合は再実行する
 4. `git-publisher` 専用 agent に commit/push/PR を委譲する
 5. **既存 PR があれば新規作成せず、ユーザー承認後に head ブランチへ push する**

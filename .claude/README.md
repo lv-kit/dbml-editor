@@ -15,11 +15,11 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 | `rules/common/` | 横断規約の正本 | 11 |
 | `rules/svelte/` `rules/typescript/` | スタック別規約 | 2 |
 | `hooks/` | ガードレール（PreToolUse/PostToolUse） | 9 |
-| `agents/` | subagent 定義（設計/レビューは Opus 4.8 high、実装/検査/公開は Sonnet 5 medium） | 14 |
-| `commands/` | スラッシュコマンド（薄いエントリ） | 15 |
+| `agents/` | subagent 定義（設計/レビューは Opus、実装/検査/公開は Sonnet 5 medium） | 13 |
+| `commands/` | スラッシュコマンド（薄いエントリ） | 13 |
 | `workflows/` | 各コマンドの詳細手順 | 6 |
-| `skills/` | 知識モジュール（description 自動ロード） | 2 |
-| `contexts/` | dev / research / review の3モード | 3 |
+| `skills/` | 知識モジュール（description 自動ロード） | 25 |
+| `contexts/` | dev / research の2モード | 2 |
 | `scripts/` | ミラー同期スクリプト | 1 |
 | `settings.json` | hook 配線・permissions・env | — |
 
@@ -32,7 +32,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 
 ## agents 一覧
 
-planner, planner-deep, code-explorer, code-reviewer, security-reviewer, svelte-reviewer, database-reviewer, performance-optimizer, tdd-guide, build-error-resolver, code-simplifier, doc-updater, git-publisher, git-checkpoint
+planner, planner-deep, code-explorer, ocr-delegate-reviewer, security-reviewer, database-reviewer, performance-optimizer, tdd-guide, build-error-resolver, code-simplifier, doc-updater, git-publisher, git-checkpoint
 
 ## 数のドリフト防止
 

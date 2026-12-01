@@ -6,6 +6,11 @@ import { isFileSystemAccessSupported, openDbmlFile } from '$lib/file-system';
 import ProjectPage from './+page.svelte';
 
 vi.mock('$lib/file-system', { spy: true });
+// SvelteKit's deserialize needs the client app's transport decoders, which are not initialised
+// when the component is rendered in isolation. The test responses carry plain JSON data instead.
+vi.mock('$app/forms', () => ({
+	deserialize: (text: string) => JSON.parse(text)
+}));
 
 afterEach(() => {
 	vi.resetAllMocks();
@@ -34,6 +39,13 @@ function createPageProps(project: ProjectRecord): ProjectPageProps {
 		params: { id: String(project.id) },
 		form: null
 	};
+}
+
+function actionResponse(result: Record<string, unknown>): Response {
+	return new Response(JSON.stringify(result), {
+		status: 200,
+		headers: { 'content-type': 'application/json' }
+	});
 }
 
 function renderProjectPage(project: ProjectRecord) {
@@ -180,7 +192,7 @@ describe('/projects/[id] page', () => {
 
 		editor.element().focus();
 		await userEvent.keyboard('{Control>}{End}{/Control}// while saving');
-		resolveSave(new Response(null, { status: 200 }));
+		resolveSave(actionResponse({ type: 'success', status: 200 }));
 
 		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
 		const body = fetchSpy.mock.calls[0]?.[1]?.body;
@@ -188,5 +200,53 @@ describe('/projects/[id] page', () => {
 		const sentContent = (body as FormData).get('dbmlContent');
 		expect(sentContent).toContain('// before save');
 		expect(sentContent).not.toContain('// while saving');
+	});
+
+	it('keeps content unsaved and shows the reason when the save action fails', async () => {
+		// JSON form action failures arrive with HTTP 200, so the result type decides the outcome.
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			actionResponse({
+				type: 'failure',
+				status: 401,
+				data: { error: '認証が必要です' }
+			})
+		);
+		onTestFinished(() => fetchSpy.mockRestore());
+
+		await renderProjectPage(
+			createProject({ id: 1, dbmlContent: 'Table saved {\n  id integer\n}\n' })
+		);
+		const editor = page.getByRole('textbox', { name: 'DBMLコード' });
+		await editor.click();
+		await userEvent.keyboard('{Control>}{End}{/Control}// edit{Escape}');
+
+		await page.getByRole('button', { name: /^保存/ }).click();
+
+		await expect
+			.element(page.getByRole('alert'))
+			.toHaveTextContent('保存に失敗しました: 認証が必要です');
+		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
+		const headers = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers);
+		expect(headers.get('accept')).toBe('application/json');
+		expect(headers.get('x-sveltekit-action')).toBe('true');
+	});
+
+	it('marks content saved only after a successful save action', async () => {
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValue(actionResponse({ type: 'success', status: 200 }));
+		onTestFinished(() => fetchSpy.mockRestore());
+
+		await renderProjectPage(
+			createProject({ id: 1, dbmlContent: 'Table saved {\n  id integer\n}\n' })
+		);
+		const editor = page.getByRole('textbox', { name: 'DBMLコード' });
+		await editor.click();
+		await userEvent.keyboard('{Control>}{End}{/Control}// edit{Escape}');
+
+		await page.getByRole('button', { name: /^保存/ }).click();
+
+		await expect.element(saveStatus()).toHaveAttribute('data-state', 'saved');
+		await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
 	});
 });

@@ -15,10 +15,10 @@
 
 1. PR 作成前に、対象領域の lint・型検査・テスト・ビルド検証をローカルで実行し、成功させる（手順は `.claude/workflows/ci-all.md` と `.claude/rules/common/testing.md`）
    - CI はデプロイ関連の処理に限り、lint・型検査・テスト・ビルド検証のみを行う CI は設けない
-2. `.claude/rules/common/code-review.md` の完了ゲート（指摘ゼロまで reviewer ループ）を満たす
+2. `.claude/rules/common/code-review.md` の完了ゲート（ブロッキング指摘ゼロ、サイクル上限あり）を満たす
 3. `/pr` から専用 `git-publisher` に委譲する（base=`main` 固定）
 4. **既存 PR がある場合は新規 PR を作らず、その head ブランチへ push して更新する**
-5. PR テンプレート（`.github/pull_request_template.md`）のレビュー観点を満たす
+5. PR テンプレート（`.github/pull_request_template.md`）の欄をすべて埋める
 
 ## hook による自動防御（Claude Code）
 

@@ -14,6 +14,9 @@
 	import { Alert, AlertDescription } from '$lib/components/ui/alert';
 
 	let { data, form } = $props();
+
+	let deleteConfirmation = $state('');
+	const canDelete = $derived(deleteConfirmation === data.organization.name);
 </script>
 
 <main class="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
@@ -100,8 +103,22 @@
 					</CardDescription>
 				</CardHeader>
 				<CardContent class="pt-0">
-					<form method="POST" action="?/delete">
-						<Button type="submit" variant="destructive">組織を削除</Button>
+					<form method="POST" action="?/delete" class="flex flex-col gap-3">
+						<div class="space-y-2">
+							<Label for="delete-confirmation">
+								確認のため組織名「{data.organization.name}」を入力してください
+							</Label>
+							<Input
+								id="delete-confirmation"
+								value={deleteConfirmation}
+								oninput={(event) => (deleteConfirmation = event.currentTarget.value)}
+								autocomplete="off"
+								spellcheck={false}
+							/>
+						</div>
+						<Button type="submit" variant="destructive" class="self-start" disabled={!canDelete}>
+							組織を削除
+						</Button>
 					</form>
 				</CardContent>
 			</Card>

@@ -217,11 +217,15 @@
 											<form
 												method="POST"
 												action="?/updateRole"
-												use:enhance={() =>
-													async ({ result, update, formElement }) => {
-														await update();
-														// Show the stored role again when the server rejects the change.
-														if (result.type === 'failure') formElement.reset();
+												use:enhance={({ formElement }) =>
+													async ({ result, update }) => {
+														await update({ reset: false });
+														// A rejected change leaves the role as it was, so the select must show it again.
+														if (result.type !== 'success') {
+															const roleSelect = formElement.elements.namedItem('role');
+															if (roleSelect instanceof HTMLSelectElement)
+																roleSelect.value = member.role;
+														}
 													}}
 												class="inline"
 											>
@@ -230,17 +234,14 @@
 													name="role"
 													aria-label="{member.name}の権限"
 													data-testid="role-select-{member.id}"
+													value={member.role}
 													onchange={(e) => e.currentTarget.form?.requestSubmit()}
 													class="h-8 min-w-28 rounded-md border border-input bg-background pr-8 pl-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 												>
-													<option value="member" selected={member.role === 'member'}
-														>メンバー</option
-													>
-													<option value="admin" selected={member.role === 'admin'}>管理者</option>
+													<option value="member">メンバー</option>
+													<option value="admin">管理者</option>
 													{#if currentUserRole === 'owner'}
-														<option value="owner" selected={member.role === 'owner'}
-															>オーナー</option
-														>
+														<option value="owner">オーナー</option>
 													{/if}
 												</select>
 											</form>

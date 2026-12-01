@@ -15,7 +15,7 @@
 ## 2. subagent 委譲
 
 - 大量の tool call を伴う調査は `code-explorer` / `Explore` に委譲し、結果のダイジェストだけ受け取る（main context を汚さない）
-- レビューは `code-reviewer` と変更領域に応じた専門 reviewer へ。指摘がゼロになるまで修正・影響検査・同じ観点の再レビューを繰り返す
+- レビューは `/code-review` から、リスク区分に応じた reviewer を並列起動する。手順とサイクル上限は `.claude/rules/common/code-review.md` の完了ゲートに従う
 - agy（Antigravity/Gemini）への委譲は break-even を超える一括作業のみ（大量スキャフォールド・網羅テスト生成・移行）。小さいタスクは自分でやる
 
 ## 3. context 管理
