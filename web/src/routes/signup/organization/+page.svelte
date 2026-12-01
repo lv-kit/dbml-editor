@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { slugFromName } from '$lib/slug';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
@@ -10,36 +12,23 @@
 
 	let { form } = $props();
 
-	let slugOverride = $state('');
-	let isSlugEdited = $state(false);
-	let nameInput = $state('');
+	// Values echoed back by a failed submission without JavaScript seed the fields on reload.
+	// With use:enhance the fields already hold what was submitted, so later results do not reset them.
+	const initialName = untrack(() => (typeof form?.name === 'string' ? form.name : ''));
+	const initialSlug = untrack(() => (typeof form?.slug === 'string' ? form.slug : ''));
+	let nameInput = $state(initialName);
+	let slugOverride = $state(initialSlug);
+	let isSlugEdited = $state(initialSlug !== '');
 
-	$effect(() => {
-		if (form?.name) nameInput = form.name as string;
-		if (form?.slug) {
-			slugOverride = form.slug as string;
-			isSlugEdited = true;
-		}
-	});
+	let slug = $derived(isSlugEdited ? slugOverride : slugFromName(nameInput));
 
-	let slug = $derived(
-		isSlugEdited
-			? slugOverride
-			: nameInput
-					.toLowerCase()
-					.replace(/\s+/g, '-')
-					.replace(/[^a-z0-9-]/g, '')
-					.replace(/-+/g, '-')
-					.replace(/^-|-$/g, '')
-	);
-
-	function onNameInput(e: Event) {
-		nameInput = (e.target as HTMLInputElement).value;
+	function onNameInput(event: Event & { currentTarget: HTMLInputElement }) {
+		nameInput = event.currentTarget.value;
 	}
 
-	function onSlugInput(e: Event) {
+	function onSlugInput(event: Event & { currentTarget: HTMLInputElement }) {
 		isSlugEdited = true;
-		slugOverride = (e.target as HTMLInputElement).value;
+		slugOverride = event.currentTarget.value;
 	}
 </script>
 
