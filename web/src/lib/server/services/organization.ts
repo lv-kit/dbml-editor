@@ -1,5 +1,5 @@
-import { eq, and, exists, isNull, or, sql } from 'drizzle-orm';
-import { authUser, organization, user, project } from '$lib/server/db/schema';
+import { eq, and, exists, inArray, isNull, or } from 'drizzle-orm';
+import { authUser, organization, user, project, normalizedUserEmail } from '$lib/server/db/schema';
 import type { DbClient } from '$lib/server/db';
 
 export type OrganizationRole = 'owner' | 'admin';
@@ -39,9 +39,7 @@ export interface OrganizationRepository {
 		organizationId: number,
 		expectedAuthUserId: string
 	): Promise<{ id: number }[]>;
-	findUserIdsByOrganization(organizationId: number): Promise<{ id: number }[]>;
-	softDeleteProjectsByUserId(userId: number, deletedAt: Date): Promise<void>;
-	softDeleteOrganization(organizationId: number, deletedAt: Date): Promise<void>;
+	softDeleteOrganizationAndReleaseMembers(organizationId: number, deletedAt: Date): Promise<void>;
 }
 
 /**
@@ -76,7 +74,7 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 				})
 				.from(user)
 				.leftJoin(authUser, eq(user.authUserId, authUser.id))
-				.where(and(sql`lower(${user.email}) = ${normalizedEmail}`, isNull(user.deletedAt)));
+				.where(and(eq(normalizedUserEmail, normalizedEmail), isNull(user.deletedAt)));
 			return u;
 		},
 		async updateUserRole(
@@ -105,17 +103,28 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 				.returning({ id: user.id });
 			return updated;
 		},
-		async findUserIdsByOrganization(organizationId: number) {
-			return db.select({ id: user.id }).from(user).where(eq(user.organizationId, organizationId));
-		},
-		async softDeleteProjectsByUserId(userId: number, deletedAt: Date) {
-			await db
-				.update(project)
-				.set({ deletedAt })
-				.where(and(eq(project.userId, userId), isNull(project.deletedAt)));
-		},
-		async softDeleteOrganization(organizationId: number, deletedAt: Date) {
-			await db.update(organization).set({ deletedAt }).where(eq(organization.id, organizationId));
+		async softDeleteOrganizationAndReleaseMembers(organizationId: number, deletedAt: Date) {
+			// D1 runs a batch as one transaction, so a failure leaves every row unchanged.
+			await db.batch([
+				db
+					.update(project)
+					.set({ deletedAt })
+					.where(
+						and(
+							inArray(
+								project.userId,
+								db.select({ id: user.id }).from(user).where(eq(user.organizationId, organizationId))
+							),
+							isNull(project.deletedAt)
+						)
+					),
+				// Runs after the project update, which selects members by organization_id.
+				db
+					.update(user)
+					.set({ organizationId: null, role: 'member' })
+					.where(eq(user.organizationId, organizationId)),
+				db.update(organization).set({ deletedAt }).where(eq(organization.id, organizationId))
+			]);
 		}
 	};
 }
@@ -247,14 +256,7 @@ export async function deleteOrganization(
 		return { success: false, error: '組織を削除する権限がありません' };
 	}
 
-	const now = new Date();
-
-	// Soft delete all projects belonging to users in this organization
-	const orgUsers = await repo.findUserIdsByOrganization(organizationId);
-	await Promise.all(orgUsers.map((orgUser) => repo.softDeleteProjectsByUserId(orgUser.id, now)));
-
-	// Soft delete the organization
-	await repo.softDeleteOrganization(organizationId, now);
+	await repo.softDeleteOrganizationAndReleaseMembers(organizationId, new Date());
 
 	return { success: true };
 }

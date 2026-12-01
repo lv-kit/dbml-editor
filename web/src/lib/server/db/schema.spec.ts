@@ -28,7 +28,12 @@ describe('D1 schema', () => {
 		expect(organizationConfig.columns.find((column) => column.name === 'slug')?.isUnique).toBe(
 			true
 		);
-		expect(userConfig.columns.find((column) => column.name === 'email')?.isUnique).toBe(true);
+		expect(
+			userConfig.indexes
+				.filter((index) => index.config.unique)
+				.map((index) => index.config.name)
+				.sort()
+		).toEqual(['user_auth_user_id_active_unique', 'user_email_active_unique']);
 		expect(userConfig.columns.find((column) => column.name === 'organization_id')?.notNull).toBe(
 			false
 		);

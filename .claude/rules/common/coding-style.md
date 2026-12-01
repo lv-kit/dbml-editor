@@ -21,7 +21,7 @@ paths:
 | 領域 | 型/静的検査 | Lint/整形 | テスト |
 |---|---|---|---|
 | `web/` | `pnpm run check` | `pnpm run lint` / `pnpm run format` | `pnpm run test:unit --run` / `pnpm run test:e2e` |
-| `dbml-studio/` | `pnpm run check` | （web の prettier 設定に準拠） | `pnpm run test` |
+| `dbml-studio/` | `pnpm run check` | なし（lint・整形スクリプト未設定） | `pnpm run test` |
 
 ## ファイルサイズ
 

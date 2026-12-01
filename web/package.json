@@ -14,7 +14,7 @@
 		"lint": "prettier --check . && oxlint --type-aware",
 		"format": "prettier --write .",
 		"test:unit": "vitest",
-		"test": "pnpm run test:unit -- --run && pnpm run test:e2e",
+		"test": "pnpm run test:unit --run && pnpm run test:e2e",
 		"test:e2e": "playwright test",
 		"gen": "wrangler types",
 		"db:generate": "drizzle-kit generate",

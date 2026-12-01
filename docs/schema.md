@@ -20,29 +20,38 @@
 
 ### `user`
 
-| カラム             | 型                      | 制約                                             |
-| ------------------ | ----------------------- | ------------------------------------------------ |
-| `id`               | `integer AUTOINCREMENT` | PK                                               |
-| `name`             | `text`                  | NOT NULL                                         |
-| `email`            | `text`                  | NOT NULL, UNIQUE                                 |
-| `user_type`        | `text`                  | NOT NULL                                         |
-| `role`             | `text`                  | NOT NULL, DEFAULT `'member'`                     |
-| `organization_id`  | `integer`               | FK → `organization.id`、NULL 可                  |
-| `auth_provider`    | `text`                  | NULL 可、旧認証列。Better Auth では使用しない    |
-| `auth_provider_id` | `text`                  | NULL 可、旧認証列。Better Auth では使用しない    |
-| `auth_user_id`     | `text`                  | NULL 可、UNIQUE、Better Auth `auth_user.id` 参照 |
-| `created_at`       | `integer`               | NOT NULL, DEFAULT `unixepoch() * 1000`           |
-| `deleted_at`       | `integer`               | NULL 可（論理削除、epoch ミリ秒）                |
+| カラム             | 型                      | 制約                                          |
+| ------------------ | ----------------------- | --------------------------------------------- |
+| `id`               | `integer AUTOINCREMENT` | PK                                            |
+| `name`             | `text`                  | NOT NULL                                      |
+| `email`            | `text`                  | NOT NULL                                      |
+| `user_type`        | `text`                  | NOT NULL                                      |
+| `role`             | `text`                  | NOT NULL, DEFAULT `'member'`                  |
+| `organization_id`  | `integer`               | FK → `organization.id`、NULL 可               |
+| `auth_provider`    | `text`                  | NULL 可、旧認証列。Better Auth では使用しない |
+| `auth_provider_id` | `text`                  | NULL 可、旧認証列。Better Auth では使用しない |
+| `auth_user_id`     | `text`                  | NULL 可、Better Auth `auth_user.id` 参照      |
+| `created_at`       | `integer`               | NOT NULL, DEFAULT `unixepoch() * 1000`        |
+| `deleted_at`       | `integer`               | NULL 可（論理削除、epoch ミリ秒）             |
 
 制約と運用ルール:
 
-- `email` は保存前に `trim().toLowerCase()` で正規化する。照合も `lower(email)` で行う
+- `email` は保存前に `trim().toLowerCase()` で正規化する。照合は `normalizedUserEmail`（`lower(trim(email))`）と正規化済みの値の一致で行う
+- 一意性は論理削除されていない行だけに課す。`lower(trim(email))` と `auth_user_id` は、それぞれ `deleted_at IS NULL` の行の中で一意（部分ユニークインデックス）。論理削除済みの行と同じメールアドレス・Better Auth user ID で新しい行を作れる
 - `user_type` の値は `'personal'`（個人利用）または `'corporate'`（法人利用）。DB 制約ではなくアプリ層の取り扱い
 - `role` の値は `'owner'` / `'admin'` / `'member'`。DB 制約ではなくアプリ層で検証する（[organizations-and-members.md](organizations-and-members.md)）
 - `organization_id` が NULL なら組織未所属。**1ユーザーは最大1組織**
 - `auth_user_id` が NULL の業務ユーザーは未リンク。登録メール宛て magic link の検証が成功した場合だけ初回に Better Auth user ID を設定する。OAuth やメールアドレス一致だけでは設定しない
 - 認可は `auth_user_id` と Better Auth user ID の一致で行い、メールアドレスを認可キーに使わない
 - `deleted_at` が非 NULL の行は全クエリで除外する（`isNull(user.deletedAt)`）
+
+インデックス:
+
+| 名前                              | 対象                 | 種別                               |
+| --------------------------------- | -------------------- | ---------------------------------- |
+| `user_email_active_unique`        | `lower(trim(email))` | UNIQUE、`WHERE deleted_at IS NULL` |
+| `user_auth_user_id_active_unique` | `auth_user_id`       | UNIQUE、`WHERE deleted_at IS NULL` |
+| `user_organization_id_index`      | `organization_id`    | 通常                               |
 
 旧 `auth_provider` / `auth_provider_id` 列は既存スキーマとの互換性のため保持し、新しい認証や認可には使用しない。
 
@@ -88,6 +97,7 @@ Drizzle のスナップショットはトリガを追跡しない。`drizzle-kit
 - `dbml_content` は DBML テキストそのもの。**DB 層・サーバ層では DBML の妥当性を検証しない**（不正な DBML も保存できる）
 - `updated_at` は保存アクションで明示的に更新する（DB トリガはない）
 - 所有はユーザー単位。組織単位の共有カラムはない
+- `user_id` に通常インデックス `project_user_id_index` を持つ
 
 ### `task`
 
@@ -113,10 +123,10 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 
 ## 論理削除の伝播
 
-| 操作         | 影響範囲                                                                                 |
-| ------------ | ---------------------------------------------------------------------------------------- |
-| メンバー削除 | 対象 `user` の `deleted_at` のみ。プロジェクトは残る                                     |
-| 組織削除     | 組織所属ユーザー全員の `project` を論理削除 → `organization` を論理削除。`user` 行は残る |
+| 操作         | 影響範囲                                                                                                                                                                                |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| メンバー削除 | 対象 `user` の `deleted_at` のみ。プロジェクトは残る                                                                                                                                    |
+| 組織削除     | 1つの D1 batch で、組織所属ユーザー全員の `project` を論理削除し、所属 `user` の `organization_id` を NULL・`role` を `'member'` に戻し、`organization` を論理削除する。`user` 行は残る |
 
 ## マイグレーション
 
@@ -125,6 +135,7 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 - `0001_exotic_the_watchers.sql`: Better Auth テーブルと業務ユーザーへの認証 ID 列を作成
 - `0002_real_blue_blade.sql`: `auth_email_lock`・`auth_rate_limit` と `auth_account(provider_id, account_id)` の UNIQUE インデックスを作成
 - `0003_common_sugar_man.sql`: `session_epoch` 列と epoch 整合を強制するトリガを作成
+- `0004_thin_victor_mancha.sql`: `user.email` と `user.auth_user_id` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え、`user.organization_id` と `project.user_id` にインデックスを作成
 - 生成: `pnpm run db:generate`（`drizzle-kit generate`）
 - ローカル適用: `pnpm run db:migrate`（`wrangler d1 migrations apply DB --local`）
 - スキーマを変更したら **同一コミットで** このドキュメントとマイグレーションを更新する（`.claude/rules/common/doc-sync.md`）

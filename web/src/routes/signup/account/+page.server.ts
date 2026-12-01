@@ -1,10 +1,17 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { organization, user } from '$lib/server/db/schema';
-import { eq, and, isNull, sql } from 'drizzle-orm';
+import { user, normalizedUserEmail } from '$lib/server/db/schema';
+import { eq, and, isNull } from 'drizzle-orm';
 import {
 	PENDING_ORGANIZATION_COOKIE_NAME,
-	verifyPendingOrganizationCookie
+	readPendingOrganizationCookie,
+	type PendingOrganization
 } from '$lib/server/session';
+import { createOrganizationWithOwnerAccount } from '$lib/server/services/organization-creation';
+import {
+	isDuplicateOrganizationSlugError,
+	isDuplicateUserAuthIdError,
+	isDuplicateUserEmailError
+} from '$lib/server/services/unique-constraint-errors';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
@@ -20,11 +27,9 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	}
 
 	const userType = url.searchParams.get('userType') ?? 'personal';
-	const organizationId = url.searchParams.get('organizationId');
 
 	return {
 		userType,
-		organizationId: organizationId ? Number(organizationId) : null,
 		sessionEmail: session.email,
 		sessionName: session.name || ''
 	};
@@ -53,7 +58,6 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const name = data.get('name');
 		const userType = data.get('userType');
-		const organizationId = data.get('organizationId');
 
 		// Use normalized email from session, not from form
 		const email = session.email.trim().toLowerCase();
@@ -66,7 +70,6 @@ export const actions: Actions = {
 			});
 		}
 
-		const orgId = organizationId ? Number(organizationId) : null;
 		if (userType !== 'personal' && userType !== 'corporate') {
 			return fail(400, {
 				name: name,
@@ -74,39 +77,18 @@ export const actions: Actions = {
 				error: '無効な利用形態です'
 			});
 		}
-		if (userType === 'personal' && orgId !== null) {
-			return fail(400, {
-				name: name,
-				email: email,
-				error: '個人利用では組織を指定できません'
-			});
-		}
-		if (userType === 'corporate' && orgId === null) {
-			return fail(400, {
-				name: name,
-				email: email,
-				error: '組織情報がありません。最初からやり直してください'
-			});
-		}
-		if (orgId !== null && (!Number.isInteger(orgId) || orgId <= 0)) {
-			return fail(400, {
-				name: name,
-				email: email,
-				error: '無効な組織IDです'
-			});
-		}
 
-		if (orgId !== null) {
+		let pendingOrganization: PendingOrganization | null = null;
+		if (userType === 'corporate') {
 			const pendingOrganizationCookie = cookies.get(PENDING_ORGANIZATION_COOKIE_NAME);
-			const isAuthorized = pendingOrganizationCookie
-				? await verifyPendingOrganizationCookie(
+			pendingOrganization = pendingOrganizationCookie
+				? await readPendingOrganizationCookie(
 						pendingOrganizationCookie,
 						session.uid,
-						orgId,
 						platform?.env as Record<string, unknown> | undefined
 					)
-				: false;
-			if (!isAuthorized) {
+				: null;
+			if (!pendingOrganization) {
 				return fail(403, {
 					name,
 					email,
@@ -130,7 +112,7 @@ export const actions: Actions = {
 			const [registeredEmail] = await locals.db
 				.select({ id: user.id })
 				.from(user)
-				.where(and(sql`lower(trim(${user.email})) = ${email}`, isNull(user.deletedAt)));
+				.where(and(eq(normalizedUserEmail, email), isNull(user.deletedAt)));
 			if (registeredEmail) {
 				return fail(403, {
 					name,
@@ -139,39 +121,44 @@ export const actions: Actions = {
 				});
 			}
 
-			// Determine role: only assign 'owner' if org exists and has no existing owner
-			let role = 'member';
-			if (orgId) {
-				const [org] = await locals.db.select().from(organization).where(eq(organization.id, orgId));
-				if (!org) {
-					return fail(400, {
-						name: name,
-						email: email,
-						error: '指定された組織が見つかりません'
-					});
-				}
-				const [existingOwner] = await locals.db
-					.select({ id: user.id })
-					.from(user)
-					.where(
-						and(eq(user.organizationId, orgId), eq(user.role, 'owner'), isNull(user.deletedAt))
-					);
-				role = existingOwner ? 'member' : 'owner';
+			if (pendingOrganization) {
+				await createOrganizationWithOwnerAccount(locals.db, {
+					organization: pendingOrganization,
+					owner: { name: name.trim(), email, authUserId: session.uid }
+				});
+			} else {
+				await locals.db.insert(user).values({
+					name: name.trim(),
+					email: email,
+					userType,
+					role: 'member',
+					organizationId: null,
+					authUserId: session.uid
+				});
 			}
-
-			await locals.db.insert(user).values({
-				name: name.trim(),
-				email: email,
-				userType,
-				role,
-				organizationId: orgId,
-				authUserId: session.uid
-			});
 			cookies.delete(PENDING_ORGANIZATION_COOKIE_NAME, { path: '/' });
 		} catch (error) {
 			// If it's a redirect, re-throw it
 			if (error && typeof error === 'object' && 'status' in error && error.status === 303) {
 				throw error;
+			}
+			// A concurrent registration for the same Better Auth user already succeeded.
+			if (isDuplicateUserAuthIdError(error)) {
+				throw redirect(303, '/projects');
+			}
+			if (isDuplicateUserEmailError(error)) {
+				return fail(403, {
+					name,
+					email,
+					error: '登録済みのメールアドレスです。登録メール宛てのログインリンクで認証してください。'
+				});
+			}
+			if (isDuplicateOrganizationSlugError(error)) {
+				return fail(409, {
+					name,
+					email,
+					error: 'このスラッグは既に使用されています。法人情報の入力からやり直してください'
+				});
 			}
 
 			return fail(500, {

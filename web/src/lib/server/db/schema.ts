@@ -98,36 +98,53 @@ export const organization = sqliteTable('organization', {
 	deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
 });
 
-export const user = sqliteTable('user', {
-	id: integer('id').primaryKey({ autoIncrement: true }),
-	name: text('name').notNull(),
-	email: text('email').notNull().unique(),
-	userType: text('user_type').notNull(),
-	role: text('role').notNull().default('member'),
-	organizationId: integer('organization_id').references(() => organization.id),
-	authProvider: text('auth_provider'),
-	authProviderId: text('auth_provider_id'),
-	authUserId: text('auth_user_id')
-		.unique()
-		.references(() => authUser.id),
-	createdAt: integer('created_at', { mode: 'timestamp_ms' })
-		.notNull()
-		.default(sql`(unixepoch() * 1000)`),
-	deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
-});
+export const user = sqliteTable(
+	'user',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		name: text('name').notNull(),
+		email: text('email').notNull(),
+		userType: text('user_type').notNull(),
+		role: text('role').notNull().default('member'),
+		organizationId: integer('organization_id').references(() => organization.id),
+		authProvider: text('auth_provider'),
+		authProviderId: text('auth_provider_id'),
+		authUserId: text('auth_user_id').references(() => authUser.id),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.default(sql`(unixepoch() * 1000)`),
+		deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
+	},
+	(table) => [
+		uniqueIndex('user_email_active_unique')
+			.on(sql`lower(trim(${table.email}))`)
+			.where(sql`${table.deletedAt} IS NULL`),
+		uniqueIndex('user_auth_user_id_active_unique')
+			.on(table.authUserId)
+			.where(sql`${table.deletedAt} IS NULL`),
+		index('user_organization_id_index').on(table.organizationId)
+	]
+);
 
-export const project = sqliteTable('project', {
-	id: integer('id').primaryKey({ autoIncrement: true }),
-	name: text('name').notNull(),
-	dbmlContent: text('dbml_content').notNull().default(''),
-	userId: integer('user_id')
-		.notNull()
-		.references(() => user.id),
-	createdAt: integer('created_at', { mode: 'timestamp_ms' })
-		.notNull()
-		.default(sql`(unixepoch() * 1000)`),
-	updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
-		.notNull()
-		.default(sql`(unixepoch() * 1000)`),
-	deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
-});
+/** Normalized form of `user.email`; matches the `user_email_active_unique` index expression. */
+export const normalizedUserEmail = sql`lower(trim(${user.email}))`;
+
+export const project = sqliteTable(
+	'project',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		name: text('name').notNull(),
+		dbmlContent: text('dbml_content').notNull().default(''),
+		userId: integer('user_id')
+			.notNull()
+			.references(() => user.id),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.default(sql`(unixepoch() * 1000)`),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.default(sql`(unixepoch() * 1000)`),
+		deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
+	},
+	(table) => [index('project_user_id_index').on(table.userId)]
+);

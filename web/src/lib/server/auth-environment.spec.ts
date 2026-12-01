@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
+import { applyLocalD1Migrations } from './db/local-d1-migrations';
 import { resolve } from 'node:path';
 import { createDb } from '$lib/server/db';
 import { load as loginLoad } from '../../routes/login/+page.server';
@@ -29,20 +29,7 @@ describe('auth environment resolution with local platform bindings', () => {
 		});
 		binding = platform.env.DB;
 		dispose = platform.dispose;
-		for (const migrationFile of [
-			'0000_cute_xavin.sql',
-			'0001_exotic_the_watchers.sql',
-			'0002_real_blue_blade.sql',
-			'0003_common_sugar_man.sql'
-		]) {
-			const migration = await readFile(
-				new URL(`../../../migrations/${migrationFile}`, import.meta.url),
-				'utf8'
-			);
-			for (const statement of migration.split('--> statement-breakpoint')) {
-				if (statement.trim()) await binding.prepare(statement).run();
-			}
-		}
+		await applyLocalD1Migrations(binding);
 	});
 
 	afterAll(async () => {

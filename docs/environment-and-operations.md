@@ -51,7 +51,7 @@ pnpm run tauri:dev
 | 領域           | 型/静的検査      | Lint / 整形                         | テスト                                                                     |
 | -------------- | ---------------- | ----------------------------------- | -------------------------------------------------------------------------- |
 | `web/`         | `pnpm run check` | `pnpm run lint` / `pnpm run format` | `pnpm run test:unit --run` / `pnpm run test:e2e` / `pnpm run test`（両方） |
-| `dbml-studio/` | `pnpm run check` | web の Prettier 設定に準拠          | `pnpm run test`                                                            |
+| `dbml-studio/` | `pnpm run check` | なし（lint・整形スクリプト未設定）  | `pnpm run test`                                                            |
 
 コード変更後は **対象テスト → `pnpm run check` → `pnpm run lint` → 全テスト** をすべて通す。UI を変更した場合は日本語フォントを確認したうえで Playwright のスクリーンショットを撮る。
 
@@ -67,7 +67,7 @@ Vitest は3プロジェクトに分かれる（`web/vite.config.ts`）。アサ�
 
 E2E は Playwright（`**/*.e2e.{ts,js}`）。`pnpm run build && pnpm run preview`（`wrangler dev`、port 4173）を webServer として起動する。
 
-既存のユニットテスト対象: `dbml-validator`、`members`、`file-system`、`dbml-diagram-parser`、`dbml-diagram-layout`、`DbmlDiagram.svelte`、`server/services/organization`。
+ユニットテストは対象モジュールと同じディレクトリに `*.spec.ts`（Svelte コンポーネントは `*.svelte.spec.ts`）として置く。`src/lib/server/` の D1 を使うテストは、Wrangler の `getPlatformProxy` でメモリ上のローカル D1 を起動し、`web/migrations/meta/_journal.json` に載った migration をすべて適用してから実行する（`web/src/lib/server/db/local-d1-migrations.ts`）。
 
 ## ビルド・デプロイ
 

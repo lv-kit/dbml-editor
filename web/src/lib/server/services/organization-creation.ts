@@ -35,3 +35,25 @@ export async function createOrganizationForOwner(
 	if (createdOrganizations.length === 0 || updatedUsers.length === 0) return null;
 	return createdOrganizations[0].id;
 }
+
+/**
+ * Create a new organization and its first business user as the owner in one D1 batch,
+ * so a failed signup never leaves an organization without an owner.
+ */
+export async function createOrganizationWithOwnerAccount(
+	db: DbClient,
+	params: {
+		organization: { name: string; slug: string };
+		owner: { name: string; email: string; authUserId: string };
+	}
+): Promise<void> {
+	await db.batch([
+		db.insert(organization).values(params.organization),
+		db.insert(user).values({
+			...params.owner,
+			userType: 'corporate',
+			role: 'owner',
+			organizationId: sql`(select ${organization.id} from ${organization} where ${organization.slug} = ${params.organization.slug})`
+		})
+	]);
+}

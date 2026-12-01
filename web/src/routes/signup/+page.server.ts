@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { getProviderAvailability } from '../../auth';
-import { user } from '$lib/server/db/schema';
-import { eq, and, isNull, sql } from 'drizzle-orm';
+import { user, normalizedUserEmail } from '$lib/server/db/schema';
+import { eq, and, isNull } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -28,7 +28,7 @@ export const load: PageServerLoad = async (event) => {
 	const [registeredEmail] = await event.locals.db
 		.select({ id: user.id })
 		.from(user)
-		.where(and(sql`lower(trim(${user.email})) = ${normalizedEmail}`, isNull(user.deletedAt)));
+		.where(and(eq(normalizedUserEmail, normalizedEmail), isNull(user.deletedAt)));
 
 	// Return user info from session to pre-fill form
 	return {

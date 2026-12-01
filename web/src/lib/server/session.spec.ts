@@ -4,25 +4,26 @@ vi.mock('$env/dynamic/private', () => ({
 	env: { BETTER_AUTH_SECRET: 'test-secret-that-is-longer-than-thirty-two-characters' }
 }));
 
-import { createPendingOrganizationCookie, verifyPendingOrganizationCookie } from './session';
+import { createPendingOrganizationCookie, readPendingOrganizationCookie } from './session';
+
+const pendingOrganization = { name: 'Example organization', slug: 'example-organization' };
 
 describe('pending organization cookie', () => {
-	it('accepts the cookie for the same user and organization', async () => {
-		const cookie = await createPendingOrganizationCookie({ uid: 'uid-1', organizationId: 42 });
+	it('returns the organization details for the same user', async () => {
+		const cookie = await createPendingOrganizationCookie({ uid: 'uid-1', ...pendingOrganization });
 
-		expect(await verifyPendingOrganizationCookie(cookie, 'uid-1', 42)).toBe(true);
+		expect(await readPendingOrganizationCookie(cookie, 'uid-1')).toEqual(pendingOrganization);
 	});
 
-	it('rejects a cookie for another user or organization', async () => {
-		const cookie = await createPendingOrganizationCookie({ uid: 'uid-1', organizationId: 42 });
+	it('rejects a cookie for another user', async () => {
+		const cookie = await createPendingOrganizationCookie({ uid: 'uid-1', ...pendingOrganization });
 
-		expect(await verifyPendingOrganizationCookie(cookie, 'uid-2', 42)).toBe(false);
-		expect(await verifyPendingOrganizationCookie(cookie, 'uid-1', 43)).toBe(false);
+		expect(await readPendingOrganizationCookie(cookie, 'uid-2')).toBeNull();
 	});
 
 	it('rejects a tampered cookie', async () => {
-		const cookie = await createPendingOrganizationCookie({ uid: 'uid-1', organizationId: 42 });
+		const cookie = await createPendingOrganizationCookie({ uid: 'uid-1', ...pendingOrganization });
 
-		expect(await verifyPendingOrganizationCookie(`${cookie}tampered`, 'uid-1', 42)).toBe(false);
+		expect(await readPendingOrganizationCookie(`${cookie}tampered`, 'uid-1')).toBeNull();
 	});
 });

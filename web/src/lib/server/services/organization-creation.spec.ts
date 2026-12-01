@@ -2,11 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
+import { applyLocalD1Migrations } from '$lib/server/db/local-d1-migrations';
 import { eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '$lib/server/db';
 import { authUser, organization, user } from '$lib/server/db/schema';
 import { createOrganizationForOwner } from './organization-creation';
-import { isDuplicateUserEmailError } from './duplicate-user-email-error';
+import { isDuplicateUserEmailError } from './unique-constraint-errors';
 import { addOrganizationAdmin, createOrganizationRepository } from './organization';
 import { actions } from '../../../routes/organizations/new/+page.server';
 import { actions as memberActions } from '../../../routes/organizations/[slug]/members/+page.server';
@@ -30,20 +31,7 @@ describe('createOrganizationForOwner with local D1', () => {
 		dispose = platform.dispose;
 		db = createDb(binding);
 
-		for (const migrationFile of [
-			'0000_cute_xavin.sql',
-			'0001_exotic_the_watchers.sql',
-			'0002_real_blue_blade.sql',
-			'0003_common_sugar_man.sql'
-		]) {
-			const migration = await readFile(
-				new URL(`../../../../migrations/${migrationFile}`, import.meta.url),
-				'utf8'
-			);
-			for (const statement of migration.split('--> statement-breakpoint')) {
-				if (statement.trim()) await binding.prepare(statement).run();
-			}
-		}
+		await applyLocalD1Migrations(binding);
 	});
 
 	afterAll(async () => {
@@ -531,64 +519,10 @@ describe('createOrganizationForOwner with local D1', () => {
 		).rejects.toThrow();
 	});
 
-	it('returns a duplicate email conflict when D1 rejects a soft-deleted email', async () => {
-		const [createdOrganization] = await db
-			.insert(organization)
-			.values({ name: 'Member action organization', slug: 'member-action-organization' })
-			.returning({ id: organization.id });
-		const [owner] = await db
-			.insert(user)
-			.values({
-				name: 'Member action owner',
-				email: 'member-action-owner@example.com',
-				userType: 'corporate',
-				role: 'owner',
-				organizationId: createdOrganization.id
-			})
-			.returning({ id: user.id });
-		const ownerAuthId = 'member-action-owner-auth';
-		await db.insert(authUser).values({
-			id: ownerAuthId,
-			name: 'Member action owner',
-			email: 'member-action-owner@example.com',
-			emailVerified: true,
-			createdAt: new Date(),
-			updatedAt: new Date()
-		});
-		await db.update(user).set({ authUserId: ownerAuthId }).where(eq(user.id, owner.id));
-		await db.insert(user).values({
-			name: 'Deleted member',
-			email: 'deleted-member@example.com',
-			userType: 'corporate',
-			deletedAt: new Date()
-		});
-
-		const formData = new FormData();
-		formData.set('name', 'New member');
-		formData.set('email', 'deleted-member@example.com');
-		formData.set('role', 'member');
-		const result = await memberActions.add({
-			request: new Request(
-				'https://example.test/organizations/member-action-organization/members',
-				{
-					method: 'POST',
-					body: formData
-				}
-			),
-			params: { slug: 'member-action-organization' },
-			locals: {
-				session: { uid: ownerAuthId, email: 'member-action-owner@example.com' },
-				db
-			}
-		} as Parameters<typeof memberActions.add>[0]);
-
-		expect(result).toMatchObject({ status: 409 });
-	});
-
 	it('finds duplicate email constraint failures inside Drizzle causes', () => {
 		const databaseError = new Error('D1 query failed: INSERT INTO user');
 		Object.defineProperty(databaseError, 'cause', {
-			value: new Error('UNIQUE constraint failed: user.email')
+			value: new Error("UNIQUE constraint failed: index 'user_email_active_unique'")
 		});
 
 		expect(isDuplicateUserEmailError(databaseError)).toBe(true);
