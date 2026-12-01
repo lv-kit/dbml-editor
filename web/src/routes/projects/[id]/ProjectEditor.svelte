@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getContext, onMount, untrack } from 'svelte';
+	import { deserialize } from '$app/forms';
 	import {
 		ArrowLeft,
 		ChevronRight,
@@ -24,6 +25,7 @@
 		saveShortcutLabel
 	} from '$lib/editor-layout';
 	import { isFileSystemAccessSupported, openDbmlFile, writeToFileHandle } from '$lib/file-system';
+	import { SAVE_FAILED_MESSAGE, interpretSaveResult, type SaveOutcome } from '$lib/project-save';
 	import { Button } from '$lib/components/ui/button';
 	import type { PageData } from './$types';
 
@@ -125,13 +127,21 @@
 
 			const response = await fetch(`/projects/${project.id}?/save`, {
 				method: 'POST',
-				body: formData
+				body: formData,
+				headers: { accept: 'application/json', 'x-sveltekit-action': 'true' }
 			});
+			const responseText = await response.text();
 
-			if (response.ok) {
+			let outcome: SaveOutcome;
+			try {
+				outcome = interpretSaveResult(deserialize(responseText));
+			} catch {
+				outcome = { saved: false, message: SAVE_FAILED_MESSAGE };
+			}
+			if (outcome.saved) {
 				savedContent = savingContent;
 			} else {
-				saveError = '保存に失敗しました。時間をおいて再度お試しください。';
+				saveError = outcome.message;
 			}
 		} catch {
 			saveError = '保存に失敗しました。ネットワーク接続を確認してください。';
