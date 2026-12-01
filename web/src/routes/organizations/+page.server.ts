@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { organization, user } from '$lib/server/db/schema';
 import { and, asc, eq, isNull } from 'drizzle-orm';
+import { listPendingInvitationsForAuthUser } from '$lib/server/services/organization-invitation';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -26,5 +27,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				.where(and(eq(organization.id, currentUser.organizationId), isNull(organization.deletedAt)))
 				.orderBy(asc(organization.createdAt))
 		: [];
-	return { organizations };
+	const pendingInvitations = await listPendingInvitationsForAuthUser(locals.db, {
+		authUserId: session.uid,
+		now: new Date()
+	});
+	return { organizations, pendingInvitationCount: pendingInvitations.invitations.length };
 };

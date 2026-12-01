@@ -12,7 +12,14 @@ import {
 } from '$lib/members';
 import type { Actions, PageServerLoad } from './$types';
 import { isDuplicateUserEmailError } from '$lib/server/services/unique-constraint-errors';
-import { updateOrganizationMemberRole } from '$lib/server/services/organization';
+import {
+	hasOtherActiveOwner,
+	updateOrganizationMemberRole
+} from '$lib/server/services/organization';
+
+const LAST_OWNER_ERROR = '組織には少なくとも1人のオーナーが必要です';
+const ROLE_CHANGED_ERROR =
+	'このメンバーの権限は別の操作で変更されました。画面を更新してからやり直してください';
 
 async function resolveCurrentUser(locals: App.Locals, orgId: number) {
 	const session = locals.session;
@@ -207,11 +214,20 @@ export const actions: Actions = {
 			!canChangeRole(
 				currentUser.role as MemberRole,
 				targetUser.role as MemberRole,
-				newRole as MemberRole
+				newRole as MemberRole,
+				{ targetIsRequester: targetUser.id === currentUser.id }
 			) ||
 			!canAssignRole(currentUser.role as MemberRole, newRole as MemberRole)
 		) {
 			return fail(403, { error: '権限を変更する権限がありません' });
+		}
+
+		const demotesOwner = targetUser.role === 'owner' && newRole !== 'owner';
+		if (
+			demotesOwner &&
+			!(await hasOtherActiveOwner(locals.db, { organizationId: org.id, userId: targetUserIdNum }))
+		) {
+			return fail(403, { error: LAST_OWNER_ERROR });
 		}
 
 		try {
@@ -219,10 +235,30 @@ export const actions: Actions = {
 				organizationId: org.id,
 				userId: targetUserIdNum,
 				role: newRole,
-				expectedAuthUserId
+				expectedAuthUserId,
+				expectedCurrentRole: targetUser.role
 			});
 
 			if (!updated) {
+				const [currentTarget] = await locals.db
+					.select({ role: user.role })
+					.from(user)
+					.where(
+						and(
+							eq(user.id, targetUserIdNum),
+							eq(user.organizationId, org.id),
+							isNull(user.deletedAt)
+						)
+					);
+				if (!currentTarget) {
+					return fail(404, { error: 'ユーザーが見つかりません' });
+				}
+				if (currentTarget.role !== targetUser.role) {
+					return fail(409, { error: ROLE_CHANGED_ERROR });
+				}
+				if (demotesOwner) {
+					return fail(403, { error: LAST_OWNER_ERROR });
+				}
 				if (newRole !== 'member') {
 					return fail(403, {
 						error: '登録メールアドレスの確認後に権限を付与できます。'

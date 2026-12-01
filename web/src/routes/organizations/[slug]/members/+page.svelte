@@ -21,7 +21,7 @@
 		TableRow
 	} from '$lib/components/ui/table';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import { UserPlus, Users } from '@lucide/svelte';
+	import { MailPlus, UserPlus, Users } from '@lucide/svelte';
 
 	let { data, form } = $props();
 
@@ -32,6 +32,12 @@
 
 	const currentUserRole = $derived((data.currentUser?.role as MemberRole) ?? 'member');
 	const isManager = $derived(canManageMembers(currentUserRole));
+
+	function canEditRoleOf(member: { id: number; role: string }): boolean {
+		return canEditMemberRole(currentUserRole, member.role as MemberRole, {
+			targetIsRequester: member.id === data.currentUser?.id
+		});
+	}
 
 	function resetForm() {
 		newName = '';
@@ -61,6 +67,11 @@
 		breadcrumbs={[{ href: '/organizations', label: '組織一覧' }]}
 	>
 		{#snippet actions()}
+			{#if data.org && isManager}
+				<Button href="/organizations/{data.org.slug}/invitations" variant="outline">
+					<MailPlus aria-hidden="true" />招待
+				</Button>
+			{/if}
 			{#if data.org && isManager && !showAddForm}
 				<Button type="button" data-testid="add-member-button" onclick={() => (showAddForm = true)}>
 					<UserPlus aria-hidden="true" />メンバーを追加
@@ -202,7 +213,7 @@
 										{member.email}
 									</TableCell>
 									<TableCell class="px-5 py-3">
-										{#if isManager && canEditMemberRole(currentUserRole, member.role as MemberRole)}
+										{#if isManager && canEditRoleOf(member)}
 											<form
 												method="POST"
 												action="?/updateRole"

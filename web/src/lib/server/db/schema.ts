@@ -129,6 +129,38 @@ export const user = sqliteTable(
 /** Normalized form of `user.email`; matches the `user_email_active_unique` index expression. */
 export const normalizedUserEmail = sql`lower(trim(${user.email}))`;
 
+export const organizationInvitation = sqliteTable(
+	'organization_invitation',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		organizationId: integer('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		/**
+		 * Stored normalized with `trim().toLowerCase()`. Only `createOrganizationInvitation` writes this
+		 * column, so the plain-column indexes below stay usable for the equality lookups.
+		 */
+		email: text('email').notNull(),
+		role: text('role').notNull(),
+		invitedByUserId: integer('invited_by_user_id')
+			.notNull()
+			.references(() => user.id),
+		/** One of `pending`, `accepted`, `declined`, `revoked`, `expired`. */
+		status: text('status').notNull().default('pending'),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.default(sql`(unixepoch() * 1000)`),
+		respondedAt: integer('responded_at', { mode: 'timestamp_ms' })
+	},
+	(table) => [
+		uniqueIndex('organization_invitation_pending_unique')
+			.on(table.organizationId, table.email)
+			.where(sql`${table.status} = 'pending'`),
+		index('organization_invitation_email_status_index').on(table.email, table.status)
+	]
+);
+
 export const project = sqliteTable(
 	'project',
 	{
