@@ -3,6 +3,7 @@ import { Parser } from '@dbml/core';
 import { layoutTables } from './dbml-diagram-layout';
 
 export interface DiagramTable {
+	schema: string;
 	name: string;
 	note: string;
 	headerColor: string;
@@ -14,8 +15,10 @@ export interface DiagramTable {
 }
 
 export interface DiagramRef {
+	fromSchema: string;
 	fromTable: string;
 	fromField: string;
+	toSchema: string;
 	toTable: string;
 	toField: string;
 	fromRelation: string;
@@ -54,6 +57,7 @@ export function parseDbmlDiagram(dbml: string, tablePositions: TablePositions): 
 
 		let tableIndex = 0;
 		const pendingTables: Array<{
+			schema: string;
 			name: string;
 			note: string;
 			headerColor: string;
@@ -70,6 +74,7 @@ export function parseDbmlDiagram(dbml: string, tablePositions: TablePositions): 
 				}));
 
 				pendingTables.push({
+					schema: schema.name,
 					name: table.name,
 					note: table.note || '',
 					headerColor: COLORS[tableIndex % COLORS.length],
@@ -81,9 +86,12 @@ export function parseDbmlDiagram(dbml: string, tablePositions: TablePositions): 
 
 			for (const ref of schema.refs) {
 				if (ref.endpoints.length < 2) continue;
+				const [fromEndpoint, toEndpoint] = ref.endpoints;
 				refs.push({
+					fromSchema: fromEndpoint.fields[0]?.table.schema.name ?? schema.name,
 					fromTable: ref.endpoints[0].tableName,
 					fromField: ref.endpoints[0].fieldNames[0],
+					toSchema: toEndpoint.fields[0]?.table.schema.name ?? schema.name,
 					toTable: ref.endpoints[1].tableName,
 					toField: ref.endpoints[1].fieldNames[0],
 					fromRelation: ref.endpoints[0].relation,

@@ -9,6 +9,7 @@
 		type ParsedDiagram
 	} from './dbml-diagram-parser';
 	import {
+		addRefToDbml,
 		removeFieldFromDbml,
 		removeRefFromDbml,
 		removeTableFromDbml
@@ -52,6 +53,11 @@
 	let tablePositions: Record<string, { x: number; y: number }> = $state({});
 	let parsed = $state<ParsedDiagram>({ tables: [], refs: [], error: null });
 	let lastValidParsed = $state<ParsedDiagram | null>(null);
+	// Shown only while the DBML is still the text the failed edit was attempted on.
+	let mutationFailure = $state<{ dbml: string; message: string } | null>(null);
+	let mutationErrorMessage = $derived(
+		mutationFailure?.dbml === dbml ? mutationFailure.message : null
+	);
 
 	$effect(() => {
 		const nextParsed = parseDbmlDiagram(dbml, tablePositions);
@@ -431,10 +437,29 @@
 		return null;
 	}
 
+	function applyMutation(updated: string | null, failureMessage: string): boolean {
+		if (!onchange) return false;
+		if (updated === null) {
+			mutationFailure = { dbml, message: failureMessage };
+			return false;
+		}
+		mutationFailure = null;
+		onchange(updated);
+		return true;
+	}
+
 	function addRef(fromTable: string, fromField: string, toTable: string, toField: string) {
-		if (!onchange) return;
-		const refLine = `\nRef: ${fromTable}.${fromField} > ${toTable}.${toField}\n`;
-		onchange(dbml + refLine);
+		const from = getTableByName(fromTable);
+		const to = getTableByName(toTable);
+		const updated =
+			from && to
+				? addRefToDbml(
+						dbml,
+						{ schema: from.schema, table: from.name, field: fromField },
+						{ schema: to.schema, table: to.name, field: toField }
+					)
+				: null;
+		applyMutation(updated, text.addRefFailed);
 	}
 
 	function getConnectingLinePath(): string | null {
@@ -461,26 +486,31 @@
 	}
 
 	function removeRef(ref: DiagramRef) {
-		if (!onchange) return;
-		const updated = removeRefFromDbml(dbml, ref);
-		if (updated === null) return;
-		onchange(updated);
-		selection = null;
+		if (applyMutation(removeRefFromDbml(dbml, ref), text.deleteFailed)) {
+			selection = null;
+		}
 	}
 
 	function removeTable(tableName: string) {
-		if (!onchange) return;
-		const { [tableName]: _, ...rest } = tablePositions;
-		tablePositions = rest;
-
-		onchange(removeTableFromDbml(dbml, tableName));
-		selection = null;
+		const table = getTableByName(tableName);
+		const updated = table
+			? removeTableFromDbml(dbml, { schema: table.schema, table: table.name })
+			: null;
+		if (applyMutation(updated, text.deleteFailed)) {
+			const { [tableName]: _, ...rest } = tablePositions;
+			tablePositions = rest;
+			selection = null;
+		}
 	}
 
 	function removeField(tableName: string, fieldName: string) {
-		if (!onchange) return;
-		onchange(removeFieldFromDbml(dbml, tableName, fieldName));
-		selection = null;
+		const table = getTableByName(tableName);
+		const updated = table
+			? removeFieldFromDbml(dbml, { schema: table.schema, table: table.name }, fieldName)
+			: null;
+		if (applyMutation(updated, text.deleteFailed)) {
+			selection = null;
+		}
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
@@ -518,6 +548,7 @@
 		}
 		if (diagramHasFocus && e.key === 'Escape') {
 			selection = null;
+			mutationFailure = null;
 		}
 	}
 
@@ -574,6 +605,16 @@
 	<p class="sr-only" aria-live="polite">
 		{selection?.type === 'table' ? `${text.selected}: ${selection.tableName}` : ''}
 	</p>
+	{#if mutationErrorMessage}
+		<div
+			data-testid="diagram-mutation-error"
+			role="alert"
+			aria-live="assertive"
+			class="absolute top-3 left-3 z-10 max-w-72 rounded-md border border-warning/40 bg-popover px-3 py-2 text-xs text-warning shadow-sm"
+		>
+			{mutationErrorMessage}
+		</div>
+	{/if}
 	{#if parsed.error && parsed.tables.length > 0}
 		<div
 			data-testid="diagram-parse-warning"

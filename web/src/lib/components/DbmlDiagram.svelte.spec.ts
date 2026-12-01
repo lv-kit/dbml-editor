@@ -140,6 +140,40 @@ describe('DbmlDiagram keyboard access', () => {
 		expect(updatedDbml).not.toContain('Table second_table');
 	});
 
+	it('keeps the DBML and notifies when the selected table cannot be removed', async () => {
+		const user = userEvent.setup();
+		const onchange = vi.fn();
+		render(DbmlDiagram, {
+			dbml: `${DBML_WITH_MULTIPLE_TABLES}\nTableGroup group {\n  first_table\n}\n`,
+			onchange
+		});
+		await user.click(document.querySelector('[role="application"]')!);
+		await user.keyboard('{ArrowRight}');
+		await user.keyboard('{Delete}');
+
+		expect(onchange).not.toHaveBeenCalled();
+		await expect
+			.element(page.getByTestId('diagram-mutation-error'))
+			.toHaveTextContent('ダイアグラムから削除できませんでした');
+		await expect.element(page.getByText('選択中: first_table')).toBeInTheDocument();
+
+		await user.keyboard('{Escape}');
+		await expect.element(page.getByTestId('diagram-mutation-error')).not.toBeInTheDocument();
+	});
+
+	it('hides the removal failure notice once the DBML changes', async () => {
+		const user = userEvent.setup();
+		const blockedDbml = `${DBML_WITH_MULTIPLE_TABLES}\nTableGroup group {\n  first_table\n}\n`;
+		const { rerender } = await render(DbmlDiagram, { dbml: blockedDbml, onchange: vi.fn() });
+		await user.click(document.querySelector('[role="application"]')!);
+		await user.keyboard('{ArrowRight}');
+		await user.keyboard('{Delete}');
+		await expect.element(page.getByTestId('diagram-mutation-error')).toBeInTheDocument();
+
+		await rerender({ dbml: DBML_WITH_MULTIPLE_TABLES });
+		await expect.element(page.getByTestId('diagram-mutation-error')).not.toBeInTheDocument();
+	});
+
 	it('does not delete a diagram selection after focus moves to another field', async () => {
 		const user = userEvent.setup();
 		let updatedDbml = '';
