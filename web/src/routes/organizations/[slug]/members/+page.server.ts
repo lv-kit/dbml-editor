@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { authUser, organization, user } from '$lib/server/db/schema';
-import { eq, and, isNull, sql } from 'drizzle-orm';
+import { authUser, organization, user, normalizedUserEmail } from '$lib/server/db/schema';
+import { eq, and, isNull } from 'drizzle-orm';
 import {
 	canManageMembers,
 	canChangeRole,
@@ -11,7 +11,7 @@ import {
 	type MemberRole
 } from '$lib/members';
 import type { Actions, PageServerLoad } from './$types';
-import { isDuplicateUserEmailError } from '$lib/server/services/duplicate-user-email-error';
+import { isDuplicateUserEmailError } from '$lib/server/services/unique-constraint-errors';
 import { updateOrganizationMemberRole } from '$lib/server/services/organization';
 
 async function resolveCurrentUser(locals: App.Locals, orgId: number) {
@@ -119,9 +119,7 @@ export const actions: Actions = {
 			const [existingUser] = await locals.db
 				.select({ id: user.id })
 				.from(user)
-				.where(
-					and(sql`lower(trim(${user.email})) = ${normalizedInsertEmail}`, isNull(user.deletedAt))
-				);
+				.where(and(eq(normalizedUserEmail, normalizedInsertEmail), isNull(user.deletedAt)));
 
 			if (existingUser) {
 				return fail(409, { error: 'このメールアドレスは既に登録されています' });

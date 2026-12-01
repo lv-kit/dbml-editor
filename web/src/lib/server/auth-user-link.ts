@@ -1,5 +1,5 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
-import { user } from '$lib/server/db/schema';
+import { and, eq, isNull } from 'drizzle-orm';
+import { user, normalizedUserEmail } from '$lib/server/db/schema';
 import type { DbClient } from '$lib/server/db';
 
 export interface VerifiedMagicLinkUser {
@@ -35,7 +35,7 @@ export async function claimBusinessUserFromMagicLink(
 	const matchingBusinessUsers = await db
 		.select({ id: user.id, authUserId: user.authUserId })
 		.from(user)
-		.where(and(sql`lower(trim(${user.email})) = ${normalizedEmail}`, isNull(user.deletedAt)))
+		.where(and(eq(normalizedUserEmail, normalizedEmail), isNull(user.deletedAt)))
 		.limit(2);
 
 	if (matchingBusinessUsers.length !== 1 || matchingBusinessUsers[0].authUserId !== null) {

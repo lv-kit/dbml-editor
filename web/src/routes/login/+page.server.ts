@@ -1,8 +1,8 @@
 import { redirect } from '@sveltejs/kit';
 import { getProviderAvailability } from '../../auth';
 import { getSafeReturnTo } from '$lib/return-to';
-import { user } from '$lib/server/db/schema';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { user, normalizedUserEmail } from '$lib/server/db/schema';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -32,7 +32,7 @@ export const load: PageServerLoad = async (event) => {
 				.from(user)
 				.where(
 					and(
-						sql`lower(trim(${user.email})) = ${normalizedEmail}`,
+						eq(normalizedUserEmail, normalizedEmail),
 						isNull(user.authUserId),
 						isNull(user.deletedAt)
 					)

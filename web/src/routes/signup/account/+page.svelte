@@ -72,9 +72,6 @@
 
 			<form method="POST" use:enhance class="space-y-4">
 				<input type="hidden" name="userType" value={data.userType} />
-				{#if data.organizationId}
-					<input type="hidden" name="organizationId" value={data.organizationId} />
-				{/if}
 
 				<div class="space-y-1.5">
 					<Label for="email">メールアドレス</Label>

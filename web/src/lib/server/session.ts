@@ -5,9 +5,13 @@ import { resolveAuthEnvironment, type AuthEnvironment } from './auth-environment
 const PENDING_ORGANIZATION_COOKIE_NAME = 'pending_organization';
 const PENDING_ORGANIZATION_DURATION_SECONDS = 60 * 10;
 
-interface PendingOrganizationPayload {
+export interface PendingOrganization {
+	name: string;
+	slug: string;
+}
+
+interface PendingOrganizationPayload extends PendingOrganization {
 	uid: string;
-	organizationId: number;
 }
 
 function getSecret(platformEnvironment?: AuthEnvironment): Uint8Array {
@@ -30,17 +34,24 @@ export async function createPendingOrganizationCookie(
 	return token;
 }
 
-export async function verifyPendingOrganizationCookie(
+/**
+ * Return the organization the user entered at the organization signup step,
+ * or null when the cookie is invalid, expired, or issued to another user.
+ */
+export async function readPendingOrganizationCookie(
 	cookie: string,
 	uid: string,
-	organizationId: number,
 	platformEnvironment?: AuthEnvironment
-): Promise<boolean> {
+): Promise<PendingOrganization | null> {
 	try {
 		const { payload } = await jwtVerify(cookie, getSecret(platformEnvironment));
-		return payload['uid'] === uid && payload['organizationId'] === organizationId;
+		const { name, slug } = payload;
+		if (payload['uid'] !== uid || typeof name !== 'string' || typeof slug !== 'string') {
+			return null;
+		}
+		return { name, slug };
 	} catch {
-		return false;
+		return null;
 	}
 }
 

@@ -13,9 +13,7 @@ function createMockRepo(overrides: Partial<OrganizationRepository> = {}): Organi
 		findUserInOrganization: vi.fn().mockResolvedValue(undefined),
 		findUserByEmail: vi.fn().mockResolvedValue(undefined),
 		updateUserRole: vi.fn().mockResolvedValue([{ id: 1 }]),
-		findUserIdsByOrganization: vi.fn().mockResolvedValue([]),
-		softDeleteProjectsByUserId: vi.fn().mockResolvedValue(undefined),
-		softDeleteOrganization: vi.fn().mockResolvedValue(undefined),
+		softDeleteOrganizationAndReleaseMembers: vi.fn().mockResolvedValue(undefined),
 		...overrides
 	};
 }
@@ -356,11 +354,10 @@ describe('deleteOrganization', () => {
 		expect(result.error).toBe('組織を削除する権限がありません');
 	});
 
-	it('should succeed when owner deletes organization and soft-delete projects', async () => {
+	it('should soft-delete the organization with its projects when the owner deletes it', async () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
-			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserIdsByOrganization: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }])
+			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' })
 		});
 
 		const result = await deleteOrganization(repo, {
@@ -369,26 +366,17 @@ describe('deleteOrganization', () => {
 		});
 
 		expect(result.success).toBe(true);
-		// Should soft delete projects for each user in the organization
-		expect(repo.softDeleteProjectsByUserId).toHaveBeenCalledTimes(2);
-		// Should soft delete the organization
-		expect(repo.softDeleteOrganization).toHaveBeenCalledWith(1, expect.any(Date));
+		expect(repo.softDeleteOrganizationAndReleaseMembers).toHaveBeenCalledWith(1, expect.any(Date));
 	});
 
-	it('should soft-delete organization even with no users', async () => {
+	it('should not delete anything when the requester is not the owner', async () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
-			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserIdsByOrganization: vi.fn().mockResolvedValue([])
+			findUserInOrganization: vi.fn().mockResolvedValue({ id: 2, role: 'admin' })
 		});
 
-		const result = await deleteOrganization(repo, {
-			organizationId: 1,
-			requestingUserId: 1
-		});
+		await deleteOrganization(repo, { organizationId: 1, requestingUserId: 2 });
 
-		expect(result.success).toBe(true);
-		expect(repo.softDeleteProjectsByUserId).not.toHaveBeenCalled();
-		expect(repo.softDeleteOrganization).toHaveBeenCalledWith(1, expect.any(Date));
+		expect(repo.softDeleteOrganizationAndReleaseMembers).not.toHaveBeenCalled();
 	});
 });

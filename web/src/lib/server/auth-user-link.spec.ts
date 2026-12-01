@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { getPlatformProxy } from 'wrangler';
+import { applyLocalD1Migrations } from './db/local-d1-migrations';
 import { and, eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '$lib/server/db';
 import {
@@ -47,20 +48,7 @@ describe('Better Auth business user linking with local D1', () => {
 		dispose = platform.dispose;
 		db = createDb(binding);
 
-		for (const migrationFile of [
-			'0000_cute_xavin.sql',
-			'0001_exotic_the_watchers.sql',
-			'0002_real_blue_blade.sql',
-			'0003_common_sugar_man.sql'
-		]) {
-			const migration = await readFile(
-				new URL(`../../../migrations/${migrationFile}`, import.meta.url),
-				'utf8'
-			);
-			for (const statement of migration.split('--> statement-breakpoint')) {
-				if (statement.trim()) await binding.prepare(statement).run();
-			}
-		}
+		await applyLocalD1Migrations(binding);
 	});
 
 	beforeEach(async () => {
@@ -202,20 +190,7 @@ describe('Better Auth business user linking with local D1', () => {
 		const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		let oauthCallbackWork!: Promise<Response>;
 		try {
-			for (const migrationFile of [
-				'0000_cute_xavin.sql',
-				'0001_exotic_the_watchers.sql',
-				'0002_real_blue_blade.sql',
-				'0003_common_sugar_man.sql'
-			]) {
-				const migration = await readFile(
-					new URL(`../../../migrations/${migrationFile}`, import.meta.url),
-					'utf8'
-				);
-				for (const statement of migration.split('--> statement-breakpoint')) {
-					if (statement.trim()) await isolatedBinding.prepare(statement).run();
-				}
-			}
+			await applyLocalD1Migrations(isolatedBinding);
 			const authUserId = 'verified-oauth-race-user';
 			await barrierDb.insert(authUser).values({
 				id: authUserId,

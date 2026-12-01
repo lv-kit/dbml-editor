@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
 import { organization } from '$lib/server/db/schema';
 import {
 	createPendingOrganizationCookie,
@@ -54,21 +55,24 @@ export const actions: Actions = {
 			});
 		}
 
-		let orgId: number;
+		const organizationName = name.trim();
+		const organizationSlug = slug.trim();
 		try {
-			const [inserted] = await locals.db
-				.insert(organization)
-				.values({
-					name: name.trim(),
-					slug: slug.trim()
-				})
-				.returning({ id: organization.id });
-			orgId = inserted.id;
+			const [existingOrganization] = await locals.db
+				.select({ id: organization.id })
+				.from(organization)
+				.where(eq(organization.slug, organizationSlug));
+			if (existingOrganization) {
+				return fail(409, {
+					name: name,
+					slug: slug,
+					error: 'このスラッグは既に使用されています'
+				});
+			}
+
+			// The organization is created together with its owner at the account step.
 			const pendingOrganizationCookie = await createPendingOrganizationCookie(
-				{
-					uid: session.uid,
-					organizationId: orgId
-				},
+				{ uid: session.uid, name: organizationName, slug: organizationSlug },
 				platform?.env as Record<string, unknown> | undefined
 			);
 			cookies.set(PENDING_ORGANIZATION_COOKIE_NAME, pendingOrganizationCookie, {
@@ -82,10 +86,10 @@ export const actions: Actions = {
 			return fail(500, {
 				name: name,
 				slug: slug,
-				error: '組織の作成に失敗しました'
+				error: '組織情報の確認に失敗しました'
 			});
 		}
 
-		throw redirect(303, `/signup/account?userType=corporate&organizationId=${orgId}`);
+		throw redirect(303, '/signup/account?userType=corporate');
 	}
 };
