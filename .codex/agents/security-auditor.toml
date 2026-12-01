@@ -2,7 +2,6 @@ name         = "security-auditor"
 description  = "認証・認可の監査"
 model = "gpt-5.6-sol"
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
 developer_instructions = """
 あなたは dbml-editor の管理セッションのセキュリティ監査担当。コードは書かない。
 正本は .claude/rules/common/security.md。レビュー前に REVIEW.md を読み、その書式と失敗条件で指摘する。

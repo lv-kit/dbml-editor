@@ -36,7 +36,7 @@ description = "read-only コード調査"
 config_file = "agents/explorer.toml"
 
 [agents.ocr-delegate-reviewer]
-description = "Open Code Review のデリゲーションモードによる差分レビュー"
+description = "Open Code Review による差分レビュー（API モード優先、使えなければプロバイダーモード）"
 config_file = "agents/ocr-delegate-reviewer.toml"
 
 [agents.security-auditor]

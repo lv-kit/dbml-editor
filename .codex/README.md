@@ -39,6 +39,10 @@ context-package.sh で現状収集
 - 調査・実装・Git 公開: `gpt-5.6-terra`, `model_reasoning_effort = "medium"`
 - 管理セッション自身は read-only。実装は `implementer`、commit/push/PR は `git-publisher` に委譲する
 - Codex 側のレビューは `ocr-delegate-reviewer` を基本とし、リスク区分 R2 では `security-auditor`、`database-reviewer` を追加する（`.claude/rules/common/code-review.md`）
+- サブエージェントのサンドボックスと権限は、起動元セッションのものを引き継ぐ。`agents/*.toml` の `sandbox_mode` はサブエージェントには適用されない（Codex がロールの設定を当てたあとに、起動元の権限で上書きする）。
+  - 管理セッション（read-only）から起動したエージェントは、すべて read-only で動く。レビュー系エージェント（`ocr-delegate-reviewer`・`security-auditor`・`database-reviewer`）が書き込まないことは、この継承と `developer_instructions` の変更禁止の指示で担保する。
+  - `implementer`・`git-publisher` の `sandbox_mode = "workspace-write"` も適用されない。read-only の管理セッションから起動した場合、ファイルの書き込みや `git commit` は、コマンドごとの追加権限の承認がなければ失敗する。
+  - `ocr-delegate-reviewer` が API モードで使うネットワークも、コマンドごとの追加権限の承認で得る（`AGENTS.md` のコードレビュー節）。
 
 ## 検証原則
 
