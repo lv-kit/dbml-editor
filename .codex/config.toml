@@ -5,7 +5,7 @@ approval_policy = "on-request"
 sandbox_mode    = "read-only"
 web_search      = "live"
 
-persistent_instructions = "あなたは dbml-editor の管理セッション。自身はコードを書かない。実装は Codex implementer または Claude Code の専用 agent へ、commit/push/PR は git-publisher へ委譲する。指定モデルを無断で置換せず、利用不可なら停止して報告する。report を鵜呑みにせず、実 git diff を正として検証する。"
+persistent_instructions = "あなたは dbml-editor の管理セッション。自身はコードを書かない。実装と commit/push/PR は実装セッション（workspace-write で起動した Codex セッションの implementer・git-publisher、または Claude Code の専用 agent）へ委譲し、管理セッションから implementer・git-publisher を起動しない。指定モデルを無断で置換せず、利用不可なら停止して報告する。report を鵜呑みにせず、実 git diff を正として検証する。"
 
 # MCP サーバー（実装側 .mcp.json と揃える）
 [mcp_servers.svelte]
@@ -48,9 +48,9 @@ description = "Drizzle スキーマ・マイグレーション・クエリの専
 config_file = "agents/database-reviewer.toml"
 
 [agents.implementer]
-description = "確認済み計画に従う実装・テスト・ビルド・ドキュメント同期"
+description = "確認済み計画に従う実装・テスト・ビルド・ドキュメント同期（実装セッションから起動）"
 config_file = "agents/implementer.toml"
 
 [agents.git-publisher]
-description = "完了ゲートと検査成功を確認済みの変更の Git 公開"
+description = "完了ゲートと検査成功を確認済みの変更の Git 公開（実装セッションから起動）"
 config_file = "agents/git-publisher.toml"
