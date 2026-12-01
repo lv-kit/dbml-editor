@@ -39,6 +39,7 @@ context-package.sh で現状収集
 - 調査・実装・Git 公開: `gpt-5.6-terra`, `model_reasoning_effort = "medium"`
 - 管理セッション自身は read-only。実装は `implementer`、commit/push/PR は `git-publisher` に委譲する
 - Codex 側のレビューは `ocr-delegate-reviewer` を基本とし、リスク区分 R2 では `security-auditor`、`database-reviewer` を追加する（`.claude/rules/common/code-review.md`）
+- サブエージェントのサンドボックスと権限は、起動元セッションのものを引き継ぐ（`agents/*.toml` の `sandbox_mode` はサブエージェントには適用されない）。レビュー系エージェント（`ocr-delegate-reviewer`・`security-auditor`・`database-reviewer`）が書き込まないことは、`developer_instructions` の「コード・ソースを変更しない」指示で担保する。`ocr-delegate-reviewer` が API モードで使うネットワークは、コマンドごとの追加権限の承認で得る（`AGENTS.md` のコードレビュー節）
 
 ## 検証原則
 
