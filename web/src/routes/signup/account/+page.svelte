@@ -10,11 +10,7 @@
 
 	let { data, form } = $props();
 
-	let nameInput = $state(data.sessionName || '');
-
-	$effect(() => {
-		if (form?.name) nameInput = form.name as string;
-	});
+	let nameInput = $derived((form?.name as string | undefined) || data.sessionName || '');
 
 	let isCorporate = $derived(data.userType === 'corporate');
 </script>
