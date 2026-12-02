@@ -91,4 +91,27 @@ describe('studio page', () => {
 		const savedAsContent = vi.mocked(saveDbmlFileAs).mock.calls[0]?.[0];
 		expect(savedAsContent).not.toContain('// while saving');
 	});
+
+	it('keeps content unsaved and shows the reason when writing the file fails', async () => {
+		vi.mocked(isTauriRuntime).mockReturnValue(true);
+		vi.mocked(openDbmlFile).mockResolvedValue({
+			content: 'Table saved {\n  id integer\n}\n',
+			path: '/tmp/schema.dbml',
+			fileName: 'schema.dbml'
+		});
+		vi.mocked(saveDbmlFile).mockRejectedValue(new Error('disk full'));
+
+		render(StudioPage);
+		await page.getByRole('button', { name: /ファイルを開く/ }).click();
+		const editor = page.getByRole('textbox', { name: 'コード' });
+
+		await editor.click();
+		await userEvent.keyboard('{Control>}{End}{/Control}// before save{Escape}');
+		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
+
+		await page.getByRole('button', { name: /^保存/ }).click();
+
+		await expect.element(page.getByText('保存に失敗しました: disk full')).toBeVisible();
+		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
+	});
 });
