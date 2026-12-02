@@ -268,3 +268,89 @@ describe('DbmlDiagram keyboard access', () => {
 		await expect.element(page.getByRole('alert')).toBeInTheDocument();
 	});
 });
+
+describe('DbmlDiagram relation creation by dragging', () => {
+	const DBML_WITH_UNLINKED_TABLES = `
+Table users {
+  id integer [pk]
+}
+
+Table posts {
+  id integer [pk]
+  user_id integer
+}
+`;
+
+	// The unit-test page has no Tailwind, so `sr-only` text would push the SVG down and break the
+	// container-to-SVG coordinate mapping that real drags rely on.
+	beforeEach(() => {
+		const style = document.createElement('style');
+		style.dataset.diagramTestScreenReader = 'true';
+		style.textContent =
+			'.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; }';
+		document.head.appendChild(style);
+	});
+
+	afterEach(() => {
+		document.head.querySelector('[data-diagram-test-screen-reader]')?.remove();
+	});
+
+	function fieldRow(tableName: string, fieldName: string): Element {
+		const row = document.querySelector(`[data-testid="field-row-${tableName}-${fieldName}"]`);
+		if (!row) throw new Error(`field row ${tableName}.${fieldName} was not rendered`);
+		return row;
+	}
+
+	function center(element: Element) {
+		const rect = element.getBoundingClientRect();
+		return { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
+	}
+
+	async function dragField(from: Element, to: Element) {
+		await waitForTwoFrames();
+		const start = center(from);
+		const end = center(to);
+		const container = document.querySelector('[role="application"]')!;
+		from.dispatchEvent(new MouseEvent('mousedown', { ...start, button: 0, bubbles: true }));
+		container.dispatchEvent(new MouseEvent('mousemove', { ...end, bubbles: true }));
+		window.dispatchEvent(new MouseEvent('mouseup', { ...end, bubbles: true }));
+		await waitForTwoFrames();
+	}
+
+	it('appends a Ref when the drag connects two unlinked fields', async () => {
+		const onchange = vi.fn();
+		render(DbmlDiagram, { dbml: DBML_WITH_UNLINKED_TABLES, onchange });
+		await expect.element(page.getByTestId('field-row-posts-user_id')).toBeInTheDocument();
+
+		await dragField(fieldRow('posts', 'user_id'), fieldRow('users', 'id'));
+
+		expect(onchange).toHaveBeenCalledOnce();
+		expect(onchange.mock.calls[0][0]).toContain('Ref: posts.user_id > users.id');
+		await expect.element(page.getByTestId('diagram-mutation-error')).not.toBeInTheDocument();
+	});
+
+	it('keeps the DBML and notifies when the new Ref duplicates an existing one', async () => {
+		const onchange = vi.fn();
+		const linkedDbml = `${DBML_WITH_UNLINKED_TABLES}\nRef: posts.user_id > users.id\n`;
+		render(DbmlDiagram, { dbml: linkedDbml, onchange });
+		await expect.element(page.getByTestId('field-row-posts-user_id')).toBeInTheDocument();
+
+		await dragField(fieldRow('posts', 'user_id'), fieldRow('users', 'id'));
+
+		expect(onchange).not.toHaveBeenCalled();
+		await expect
+			.element(page.getByTestId('diagram-mutation-error'))
+			.toHaveTextContent('関連を追加できませんでした');
+	});
+
+	it('hides the connection failure notice once the DBML changes', async () => {
+		const linkedDbml = `${DBML_WITH_UNLINKED_TABLES}\nRef: posts.user_id > users.id\n`;
+		const { rerender } = await render(DbmlDiagram, { dbml: linkedDbml, onchange: vi.fn() });
+		await expect.element(page.getByTestId('field-row-posts-user_id')).toBeInTheDocument();
+		await dragField(fieldRow('posts', 'user_id'), fieldRow('users', 'id'));
+		await expect.element(page.getByTestId('diagram-mutation-error')).toBeInTheDocument();
+
+		await rerender({ dbml: DBML_WITH_UNLINKED_TABLES });
+		await expect.element(page.getByTestId('diagram-mutation-error')).not.toBeInTheDocument();
+	});
+});
