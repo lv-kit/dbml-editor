@@ -6,9 +6,9 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
 	const session = event.locals.session;
 
-	// If not authenticated, redirect to login
+	// Signed-out visitors see the landing page.
 	if (!session?.uid) {
-		throw redirect(303, '/login');
+		return {};
 	}
 
 	// Check if user exists in database
