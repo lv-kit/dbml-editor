@@ -1,38 +1,43 @@
 <script lang="ts">
-	import {
-		ArrowRight,
-		GitCompareArrows,
-		FileCode2,
-		Users,
-		HardDriveDownload
-	} from '@lucide/svelte';
+	import { ArrowRight, Check } from '@lucide/svelte';
 	import AppLogo from '$lib/components/AppLogo.svelte';
+	import DesktopAppPreview from '$lib/components/landing/DesktopAppPreview.svelte';
+	import FeatureIllustration, {
+		type FeatureIllustrationKind
+	} from '$lib/components/landing/FeatureIllustration.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { buttonVariants } from '$lib/components/ui/button';
 
 	const features = [
 		{
-			icon: GitCompareArrows,
+			kind: 'sync' as FeatureIllustrationKind,
 			title: 'テキストと ER 図を双方向に編集',
 			description:
 				'DBML を書けば ER 図に反映され、図でテーブルを動かしたりリレーションを引いたりすると DBML が書き換わります。'
 		},
 		{
-			icon: FileCode2,
+			kind: 'editor' as FeatureIllustrationKind,
 			title: '書きやすい DBML エディタ',
 			description:
 				'行番号、折りたたみ、検索、補完、履歴に対応。パースエラー中も直前の正しい図を保ちます。'
 		},
 		{
-			icon: Users,
+			kind: 'organization' as FeatureIllustrationKind,
 			title: '組織とメンバーで共有',
 			description: '組織を作ってメンバーを招待し、ロールごとの権限でプロジェクトを管理できます。'
 		},
 		{
-			icon: HardDriveDownload,
+			kind: 'local-file' as FeatureIllustrationKind,
 			title: 'ローカルファイルとも往復',
 			description: '手元の .dbml を開いて編集し、そのまま上書きやダウンロードができます。'
 		}
+	];
+
+	const desktopHighlights = [
+		'ログインもサーバーも不要。端末の中だけで完結します',
+		'ネイティブのダイアログで .dbml を開く・保存・名前を付けて保存',
+		'ライト・ダーク・システム追従のテーマ、日本語・英語・スペイン語の UI',
+		'DBML の妥当性を常に検証し、エラーを画面上で知らせます'
 	];
 
 	const steps = [
@@ -89,11 +94,13 @@ Ref: posts.user_id > users.id`;
 			class="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-2 lg:items-center"
 		>
 			<div>
-				<h1 class="text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
+				<h1
+					class="text-3xl leading-[1.4] font-semibold tracking-tight text-balance sm:text-4xl sm:leading-[1.35] lg:text-5xl"
+				>
 					DBML を、コードと <span class="whitespace-nowrap">ER 図で</span>
 					<span class="whitespace-nowrap"><span class="text-primary">同時に</span>設計する</span>
 				</h1>
-				<p class="mt-5 max-w-xl text-base text-muted-foreground">
+				<p class="mt-6 max-w-xl text-base leading-8 text-muted-foreground">
 					テキストで書いた DBML がそのまま ER 図になり、図の操作も DBML
 					に戻ります。個人でも組織でも、スキーマ設計をひとつの場所にまとめられます。
 				</p>
@@ -153,17 +160,41 @@ Ref: posts.user_id > users.id`;
 				<p class="mt-2 text-sm text-muted-foreground">設計に集中するための機能を揃えています。</p>
 				<ul class="mt-10 grid gap-4 sm:grid-cols-2">
 					{#each features as feature (feature.title)}
-						<li class="rounded-xl border border-border bg-card p-5">
-							<span
-								class="inline-flex size-9 items-center justify-center rounded-md bg-accent text-accent-foreground"
-							>
-								<feature.icon class="size-4" aria-hidden="true" />
-							</span>
-							<h3 class="mt-4 text-base font-semibold">{feature.title}</h3>
-							<p class="mt-1.5 text-sm text-muted-foreground">{feature.description}</p>
+						<li class="overflow-hidden rounded-xl border border-border bg-card">
+							<div class="h-52 border-b border-border bg-muted/40 p-5">
+								<FeatureIllustration kind={feature.kind} />
+							</div>
+							<div class="p-5">
+								<h3 class="text-base font-semibold">{feature.title}</h3>
+								<p class="mt-2 text-sm leading-7 text-muted-foreground">{feature.description}</p>
+							</div>
 						</li>
 					{/each}
 				</ul>
+			</div>
+		</section>
+
+		<section id="local" class="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-20">
+			<div class="grid gap-10 lg:grid-cols-2 lg:items-center">
+				<div>
+					<p class="font-mono text-xs text-muted-foreground">DBML Studio</p>
+					<h2 class="mt-2 text-2xl font-semibold tracking-tight">ローカルだけでも使えます</h2>
+					<p class="mt-3 text-sm leading-7 text-muted-foreground">
+						デスクトップアプリの DBML Studio は、同じエディタと ER
+						図をアカウントなしで使えます。ファイルは手元の端末にだけ置かれます。
+					</p>
+					<ul class="mt-6 space-y-3">
+						{#each desktopHighlights as highlight (highlight)}
+							<li class="flex gap-3 text-sm leading-7">
+								<Check class="mt-1.5 size-4 shrink-0 text-success" aria-hidden="true" />
+								{highlight}
+							</li>
+						{/each}
+					</ul>
+				</div>
+				<div class="rounded-xl border border-border bg-muted/40 p-4 sm:p-6">
+					<DesktopAppPreview />
+				</div>
 			</div>
 		</section>
 
@@ -174,7 +205,7 @@ Ref: posts.user_id > users.id`;
 					<li class="rounded-xl border border-border p-5">
 						<span class="font-mono text-xs text-muted-foreground">STEP {index + 1}</span>
 						<h3 class="mt-2 text-base font-semibold">{step.title}</h3>
-						<p class="mt-1.5 text-sm text-muted-foreground">{step.description}</p>
+						<p class="mt-2 text-sm leading-7 text-muted-foreground">{step.description}</p>
 					</li>
 				{/each}
 			</ol>
