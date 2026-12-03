@@ -34,7 +34,7 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 
 | ルート                                 | 未認証                         | 業務ユーザー未リンク                                    | 業務ユーザー登録済み             |
 | -------------------------------------- | ------------------------------ | ------------------------------------------------------- | -------------------------------- |
-| `/`                                    | → `/login`                     | → `/signup`                                             | → `/projects`                    |
+| `/`                                    | ランディングページ             | → `/signup`                                             | → `/projects`                    |
 | `/login`                               | ログイン画面                   | → `returnTo`（既定 `/projects`）                        | → `returnTo`（既定 `/projects`） |
 | `/signup`                              | → `/login?returnTo=/signup`    | emailVerified=falseなら確認リンク、trueなら利用形態選択 | → `/projects`                    |
 | `/signup/organization`                 | → `/login?returnTo=<現在パス>` | email確認後に組織情報入力                               | 同左                             |
