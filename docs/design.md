@@ -6,14 +6,14 @@
 
 色・フォント・角丸は `src/routes/layout.css` の `@theme`（ライト）と `.dark`（ダーク）で定義する。両アプリの `layout.css` は同一内容を保つ。`@theme inline` は使わない（`.dark` での上書きが Tailwind のユーティリティに反映されなくなるため）。
 
-| 役割         | トークン                                                                                | 用途                                                                               |
-| ------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 面           | `background` / `card` / `popover` / `muted` / `secondary`                               | 画面背景 / カード・エディタ面 / メニュー・ポップオーバー / 補助面 / 現在位置の強調 |
-| 文字         | `foreground` / `muted-foreground`                                                       | 本文 / 補足・メタ情報                                                              |
-| アクセント   | `primary`（インディゴ系） / `accent`                                                    | 主ボタン・選択・フォーカス / ホバー背景・アイコンの下地                            |
-| 状態         | `destructive` / `success` / `warning`                                                   | エラー・削除 / 保存済み・成功 / 未保存・警告                                       |
-| 線           | `border` / `input` / `ring`                                                             | 区切り線 / 入力欄の枠 / フォーカスリング                                           |
-| シンタックス | `syntax-keyword` / `syntax-type` / `syntax-string` / `syntax-number` / `syntax-comment` | コードエディタの着色                                                               |
+| 役割 | トークン | 用途 |
+|---|---|---|
+| 面 | `background` / `card` / `popover` / `muted` / `secondary` | 画面背景 / カード・エディタ面 / メニュー・ポップオーバー / 補助面 / 現在位置の強調 |
+| 文字 | `foreground` / `muted-foreground` | 本文 / 補足・メタ情報 |
+| アクセント | `primary`（インディゴ系） / `accent` | 主ボタン・選択・フォーカス / ホバー背景・アイコンの下地 |
+| 状態 | `destructive` / `success` / `warning` | エラー・削除 / 保存済み・成功 / 未保存・警告 |
+| 線 | `border` / `input` / `ring` | 区切り線 / 入力欄の枠 / フォーカスリング |
+| シンタックス | `syntax-keyword` / `syntax-type` / `syntax-string` / `syntax-number` / `syntax-comment` | コードエディタの着色 |
 
 - 状態色を背景に使うときは `bg-destructive/10` のように透明度を付け、文字は同じ状態色または `foreground` にする
 - 角丸は `--radius: 0.5rem`。カードの選択肢など大きい面は `rounded-xl`、ボタン・入力は `rounded-md`

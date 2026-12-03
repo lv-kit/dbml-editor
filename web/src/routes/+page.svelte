@@ -36,7 +36,10 @@
 	];
 
 	const steps = [
-		{ title: 'ログイン', description: 'Google、Microsoft、またはメールのリンクで始められます。' },
+		{
+			title: 'ログイン',
+			description: 'ソーシャルアカウント、またはメールのリンクで始められます。'
+		},
 		{
 			title: 'プロジェクトを作成',
 			description: '新規作成するか、既存の .dbml ファイルを開きます。'
@@ -87,7 +90,7 @@ Ref: posts.user_id > users.id`;
 		>
 			<div>
 				<h1 class="text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-					DBML を、コードと ER 図で
+					DBML を、コードと <span class="whitespace-nowrap">ER 図で</span>
 					<span class="whitespace-nowrap"><span class="text-primary">同時に</span>設計する</span>
 				</h1>
 				<p class="mt-5 max-w-xl text-base text-muted-foreground">
