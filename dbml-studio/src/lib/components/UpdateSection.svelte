@@ -5,11 +5,12 @@
 
 	interface Props {
 		locale: Locale;
+		confirmInstall: () => Promise<boolean>;
 	}
 
 	type Phase = 'idle' | 'checking' | 'upToDate' | 'available' | 'installing';
 
-	let { locale }: Props = $props();
+	let { locale, confirmInstall }: Props = $props();
 	let text = $derived(messages[locale]);
 	let phase: Phase = $state('idle');
 	let pendingUpdate: AvailableUpdate | null = $state(null);
@@ -34,6 +35,8 @@
 
 	async function install() {
 		if (!pendingUpdate) return;
+		// 再起動は未保存の変更を破棄するため、インストール前に確認する。
+		if (!(await confirmInstall())) return;
 		phase = 'installing';
 		failure = null;
 		progressPercent = null;

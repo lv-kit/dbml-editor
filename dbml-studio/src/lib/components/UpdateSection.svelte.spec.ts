@@ -15,8 +15,8 @@ import UpdateSection from './UpdateSection.svelte';
 
 const text = messages.ja;
 
-function renderSection() {
-	return render(UpdateSection, { locale: 'ja' });
+function renderSection(confirmInstall: () => Promise<boolean> = async () => true) {
+	return render(UpdateSection, { locale: 'ja', confirmInstall });
 }
 
 describe('UpdateSection', () => {
@@ -66,6 +66,20 @@ describe('UpdateSection', () => {
 
 		await expect.element(page.getByRole('alert')).toHaveTextContent(text.updateInstallFailed);
 		await expect.element(page.getByRole('alert')).toHaveTextContent('signature mismatch');
+		await expect.element(page.getByRole('button', { name: text.installUpdate })).toBeEnabled();
+	});
+
+	it('does not install or restart when the user declines to discard unsaved changes', async () => {
+		const install = vi.fn().mockResolvedValue(undefined);
+		checkForUpdate.mockResolvedValue({ version: '1.2.3', install });
+		const confirmInstall = vi.fn().mockResolvedValue(false);
+		renderSection(confirmInstall);
+
+		await page.getByRole('button', { name: text.checkForUpdates }).click();
+		await page.getByRole('button', { name: text.installUpdate }).click();
+
+		expect(confirmInstall).toHaveBeenCalledOnce();
+		expect(install).not.toHaveBeenCalled();
 		await expect.element(page.getByRole('button', { name: text.installUpdate })).toBeEnabled();
 	});
 });

@@ -11,6 +11,7 @@ import SettingsDialog from './SettingsDialog.svelte';
 
 function renderDialog(options: { locale?: Locale; themePreference?: ThemePreference } = {}) {
 	const callbacks = {
+		confirmUpdateInstall: vi.fn().mockResolvedValue(true),
 		onclose: vi.fn(),
 		onlocalechange: vi.fn(),
 		onthemechange: vi.fn()

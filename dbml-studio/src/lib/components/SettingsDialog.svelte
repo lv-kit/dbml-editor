@@ -9,12 +9,20 @@
 	interface Props {
 		locale: Locale;
 		themePreference: ThemePreference;
+		confirmUpdateInstall: () => Promise<boolean>;
 		onclose: () => void;
 		onlocalechange: (locale: Locale) => void;
 		onthemechange: (preference: ThemePreference) => void;
 	}
 
-	let { locale, themePreference, onclose, onlocalechange, onthemechange }: Props = $props();
+	let {
+		locale,
+		themePreference,
+		confirmUpdateInstall,
+		onclose,
+		onlocalechange,
+		onthemechange
+	}: Props = $props();
 	let dialog: HTMLDivElement | undefined = $state();
 	let text = $derived(messages[locale]);
 	const themeOptions: {
@@ -143,7 +151,7 @@
 				</div>
 
 				{#if isTauriRuntime()}
-					<UpdateSection {locale} />
+					<UpdateSection {locale} confirmInstall={confirmUpdateInstall} />
 				{/if}
 			</div>
 		</section>
