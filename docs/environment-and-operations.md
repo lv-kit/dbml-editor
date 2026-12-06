@@ -96,8 +96,10 @@ E2E は Playwright（`**/*.e2e.{ts,js}`）。`pnpm run build && pnpm run preview
 3. ワークフローが次を検証する。
    - タグ形式、タグのコミットが `origin/main` に含まれること、3ファイルの version がタグと一致すること。失敗したら draft Release を作らない
    - GitHub App の資格情報が設定されていること。未設定なら draft Release を作らずに失敗する
-   - 署名に必要な Secrets / Variables がすべて設定されていること。この検査は draft Release の作成後、ビルドジョブの先頭で行う。未設定なら署名なしで続行せず失敗し、不足名をログに出す（値は出さない）。この場合、空の draft Release が `schemata-public` に残る
-   - 失敗した場合は、設定を直して同じタグのワークフローを再実行する。既存の draft Release を再利用する。不要になった draft は手動で削除する
+   - 署名に必要な Secrets / Variables がすべて設定されていること。この検査は draft Release の作成後、ビルドジョブの先頭で行う。未設定なら署名なしで続行せず失敗し、不足名をログに出す（値は出さない）。`macOS` と `Windows` はジョブが独立している（一方が失敗しても他方は続行する）ため、失敗したジョブのプラットフォームの成果物だけが欠けた draft Release が `schemata-public` に残る。両方失敗した場合は空の draft が残る。欠けたプラットフォームの `latest.json` エントリも入らないので、そのまま公開しない
+   - Secrets / Variables の不足で失敗した場合は、設定を直して同じタグのワークフローを再実行する。既存の draft Release を再利用する
+   - タグ形式、`origin/main` への包含、version の不一致で失敗した場合は、再実行しても同じコミットを検査するため直らない。修正を main へマージし、タグを削除して新しいコミットに付け直す
+   - 不要になった draft は手動で削除する
 4. `lv-kit/schemata-public` の draft Release に、mac の `.dmg` / `.app.tar.gz` と Windows の `.exe`（NSIS）/ `.msi`、各 `.sig`、`latest.json` が揃っていることを確認し、動作確認してから手動で公開する。公開済みのタグには上書きしない。
 
 ### 事前準備（人間が行う）
