@@ -2,7 +2,9 @@
 	import { tick } from 'svelte';
 	import { Laptop, Moon, Sun, X } from '@lucide/svelte';
 	import { isLocale, LOCALES, messages, type Locale } from '$lib/i18n';
+	import { isTauriRuntime } from '$lib/file-system';
 	import { isThemePreference, type ThemePreference } from '$lib/theme';
+	import UpdateSection from './UpdateSection.svelte';
 
 	interface Props {
 		locale: Locale;
@@ -139,6 +141,10 @@
 						{/each}
 					</div>
 				</div>
+
+				{#if isTauriRuntime()}
+					<UpdateSection {locale} />
+				{/if}
 			</div>
 		</section>
 	</div>

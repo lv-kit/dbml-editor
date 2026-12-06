@@ -14,7 +14,7 @@
 | ビルド出力 | `../build` を `frontendDist` として参照 |
 | CSP | 未設定（`null`） |
 
-Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` プラグインを登録するだけで、独自コマンドは実装していない。
+Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `process` / `updater` プラグインを登録するだけで、独自コマンドは実装していない。`process` と `updater` はデスクトップのみ登録する。
 
 ### Tauri 権限（`src-tauri/capabilities/default.json`）
 
@@ -24,6 +24,7 @@ Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` プラグインを登録
 - `core:window:allow-destroy`（未保存確認を経てウィンドウを閉じるため）
 - `dialog:default`
 - `fs:default`, `fs:allow-read-text-file`, `fs:allow-write-text-file`
+- `updater:default`, `process:allow-restart`（アップデートの確認とインストール後の再起動）
 
 ファイルシステムへのアクセスはテキストファイルの読み書きに限定されている。
 
@@ -102,9 +103,28 @@ Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` プラグインを登録
 ## 設定ダイアログ
 
 - 「一般」セクションに **言語** と **テーマ** の選択を持つ
+- Tauri 実行時のみ **アップデート** の行を表示する（ブラウザでは非表示）。詳細は「アップデート」節
 - 閉じると設定ボタンにフォーカスを戻す（`tick()` 後に `focus()`）
 - 変更は即時反映され、`localStorage` に保存される
 
+## アップデート（`src/lib/updater.ts`、`UpdateSection.svelte`）
+
+設定ダイアログの「アップデート」行から手動で確認する。起動時の自動確認はしない。
+
+| 状態 | 表示と操作 |
+|---|---|
+| 初期 | 「更新を確認」ボタン |
+| 確認中 | 「確認中...」。ボタンは無効 |
+| 最新 | 「最新バージョンです」 |
+| 更新あり | 「バージョン {version} が利用できます」と「更新して再起動」ボタン |
+| インストール中 | ダウンロード進捗（総量が分かるときは %）。ボタンは無効 |
+| 失敗 | `role="alert"` で `{操作別の文言}: {エラーメッセージ}`。確認失敗は再度「更新を確認」、インストール失敗は再度「更新して再起動」で再試行できる |
+
+- 更新情報は `tauri.conf.json` の `plugins.updater.endpoints`（`https://github.com/lv-kit/schemata-public/releases/latest/download/latest.json`）から取得する。Release は draft では `latest` にならないため、公開するまで配信されない。
+- 更新ファイルは `plugins.updater.pubkey` の公開鍵で署名検証する。署名検証に失敗した更新はインストールしない。リポジトリの `pubkey` は空で、リリースビルドが Variable `TAURI_UPDATER_PUBKEY` から注入する（[environment-and-operations.md](environment-and-operations.md)）。そのため開発ビルドでは更新を確認しても失敗として表示される。
+- インストールに成功したら `relaunch()` でアプリを再起動する。失敗時は再起動しない。
+- 非 Tauri 環境で `checkForUpdate()` を呼ぶと `Tauri環境ではないため、アップデートを確認できません` を投げる。
+
 ## 検証
 
-`pnpm run check`（`svelte-kit sync` + `svelte-check`）、`pnpm run test`（Vitest）。ユニットテストは `dbml-validator` / `file-system` / `unsaved-changes` / `i18n` / `theme` / `dbml-diagram-parser` / `dbml-diagram-layout` に存在する。
+`pnpm run check`（`svelte-kit sync` + `svelte-check`）、`pnpm run test`（Vitest）。ユニットテストは `dbml-validator` / `file-system` / `unsaved-changes` / `updater` / `i18n` / `theme` / `dbml-diagram-parser` / `dbml-diagram-layout` に存在する。

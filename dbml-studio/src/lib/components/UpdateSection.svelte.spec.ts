@@ -1,0 +1,71 @@
+import { page } from 'vitest/browser';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { messages } from '$lib/i18n';
+import type { AvailableUpdate } from '$lib/updater';
+
+const { checkForUpdate } = vi.hoisted(() => ({ checkForUpdate: vi.fn() }));
+
+vi.mock('$lib/updater', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/updater')>()),
+	checkForUpdate
+}));
+
+import UpdateSection from './UpdateSection.svelte';
+
+const text = messages.ja;
+
+function renderSection() {
+	return render(UpdateSection, { locale: 'ja' });
+}
+
+describe('UpdateSection', () => {
+	beforeEach(() => {
+		vi.resetAllMocks();
+	});
+
+	it('reports that the app is up to date', async () => {
+		checkForUpdate.mockResolvedValue(null);
+		renderSection();
+
+		await page.getByRole('button', { name: text.checkForUpdates }).click();
+
+		await expect.element(page.getByText(text.upToDate)).toBeInTheDocument();
+	});
+
+	it('offers the new version and installs it on request', async () => {
+		const install = vi.fn().mockResolvedValue(undefined);
+		const update: AvailableUpdate = { version: '1.2.3', install };
+		checkForUpdate.mockResolvedValue(update);
+		renderSection();
+
+		await page.getByRole('button', { name: text.checkForUpdates }).click();
+		await expect.element(page.getByText('バージョン 1.2.3 が利用できます')).toBeInTheDocument();
+		await page.getByRole('button', { name: text.installUpdate }).click();
+
+		expect(install).toHaveBeenCalledOnce();
+	});
+
+	it('shows the failure reason when the check fails', async () => {
+		checkForUpdate.mockRejectedValue(new Error('network down'));
+		renderSection();
+
+		await page.getByRole('button', { name: text.checkForUpdates }).click();
+
+		await expect.element(page.getByRole('alert')).toHaveTextContent(text.updateCheckFailed);
+		await expect.element(page.getByRole('alert')).toHaveTextContent('network down');
+	});
+
+	it('shows the failure reason when the install fails and allows retrying', async () => {
+		const install = vi.fn().mockRejectedValue(new Error('signature mismatch'));
+		checkForUpdate.mockResolvedValue({ version: '1.2.3', install });
+		renderSection();
+
+		await page.getByRole('button', { name: text.checkForUpdates }).click();
+		await page.getByRole('button', { name: text.installUpdate }).click();
+
+		await expect.element(page.getByRole('alert')).toHaveTextContent(text.updateInstallFailed);
+		await expect.element(page.getByRole('alert')).toHaveTextContent('signature mismatch');
+		await expect.element(page.getByRole('button', { name: text.installUpdate })).toBeEnabled();
+	});
+});

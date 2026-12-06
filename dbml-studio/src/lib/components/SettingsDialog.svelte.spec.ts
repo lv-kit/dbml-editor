@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { messages, type Locale } from '$lib/i18n';
 import type { ThemePreference } from '$lib/theme';
+const { isTauriRuntime } = vi.hoisted(() => ({ isTauriRuntime: vi.fn(() => false) }));
+
+vi.mock('$lib/file-system', () => ({ isTauriRuntime }));
+
 import SettingsDialog from './SettingsDialog.svelte';
 
 function renderDialog(options: { locale?: Locale; themePreference?: ThemePreference } = {}) {
@@ -107,5 +111,24 @@ describe('SettingsDialog', () => {
 
 		await userEvent.keyboard('{Tab}');
 		await expect.element(closeButton).toHaveFocus();
+	});
+
+	it('hides the update section outside the Tauri runtime', async () => {
+		isTauriRuntime.mockReturnValue(false);
+		renderDialog();
+
+		await expect.element(page.getByRole('dialog')).toBeInTheDocument();
+		await expect
+			.element(page.getByRole('button', { name: messages.ja.checkForUpdates }))
+			.not.toBeInTheDocument();
+	});
+
+	it('shows the update section in the Tauri runtime', async () => {
+		isTauriRuntime.mockReturnValue(true);
+		renderDialog();
+
+		await expect
+			.element(page.getByRole('button', { name: messages.ja.checkForUpdates }))
+			.toBeInTheDocument();
 	});
 });
