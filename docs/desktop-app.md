@@ -123,7 +123,7 @@ Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `process` / `updater` 
 - 更新情報は `tauri.conf.json` の `plugins.updater.endpoints`（`https://github.com/lv-kit/schemata-public/releases/latest/download/latest.json`）から取得する。Release は draft では `latest` にならないため、公開するまで配信されない。
 - 更新ファイルは `plugins.updater.pubkey` の公開鍵で署名検証する。署名検証に失敗した更新はインストールしない。リポジトリの `pubkey` は空で、リリースビルドが Variable `TAURI_UPDATER_PUBKEY` から注入する（[environment-and-operations.md](environment-and-operations.md)）。そのため開発ビルドでは更新を確認しても失敗として表示される。
 - 「更新して再起動」は、未保存の変更（`isEdited`）があるとき、インストール前に破棄してよいかを確認する（新規作成・開くと同じ確認）。キャンセルするとインストールしない。
-- インストール中は設定ダイアログを閉じられない（Escape・背景クリック・閉じるボタンを無効にする）。確認後にエディタを編集して未保存の変更が再起動で消えるのを防ぐため。
+- インストール中は設定ダイアログを閉じられない（Escape・背景クリック・閉じるボタンを無効にする）。あわせて背面のページを `inert` にし、フォーカスをダイアログへ戻す。確認後にエディタを編集して未保存の変更が再起動で消えるのを防ぐため。
 - インストールに成功したら `relaunch()` でアプリを再起動する。失敗時は再起動しない。
 - 非 Tauri 環境で `checkForUpdate()` を呼ぶと `Tauri環境ではないため、アップデートを確認できません` を投げる。
 

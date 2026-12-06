@@ -26,6 +26,7 @@
 	let dialog: HTMLDivElement | undefined = $state();
 	// インストール中に閉じると、確認済みの未保存状態が再起動までに変わりうるため閉じさせない。
 	let isInstalling = $state(false);
+	let backdrop: HTMLDivElement | undefined = $state();
 	let text = $derived(messages[locale]);
 	const themeOptions: {
 		preference: ThemePreference;
@@ -39,6 +40,21 @@
 
 	$effect(() => {
 		tick().then(() => dialog?.focus());
+	});
+
+	// インストール中は背面のページを操作不能にする。Tab でフォーカスが外へ出て
+	// エディタを編集すると、確認済みの未保存状態が再起動までに変わってしまう。
+	$effect(() => {
+		if (!isInstalling || !backdrop) return;
+		const background = Array.from(backdrop.parentElement?.children ?? []).filter(
+			(element): element is HTMLElement =>
+				element instanceof HTMLElement && element !== backdrop && !element.inert
+		);
+		for (const element of background) element.inert = true;
+		dialog?.focus();
+		return () => {
+			for (const element of background) element.inert = false;
+		};
 	});
 
 	function requestClose() {
@@ -87,6 +103,7 @@
 </script>
 
 <div
+	bind:this={backdrop}
 	class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
 	role="presentation"
 	onclick={closeFromBackdrop}

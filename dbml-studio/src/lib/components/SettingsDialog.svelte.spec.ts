@@ -155,4 +155,28 @@ describe('SettingsDialog', () => {
 		expect(onclose).not.toHaveBeenCalled();
 		await expect.element(page.getByRole('button', { name: messages.ja.closeSettings })).toBeDisabled();
 	});
+
+	it('makes the rest of the page inert and keeps focus in the dialog while installing', async () => {
+		isTauriRuntime.mockReturnValue(true);
+		checkForUpdate.mockResolvedValue({ version: '1.2.3', install: () => new Promise(() => {}) });
+		const editor = document.createElement('button');
+		editor.textContent = 'editor';
+		renderDialog();
+		// 実画面ではダイアログとページ本体は同じ親の直下に並ぶ。
+		document.querySelector('[role="presentation"]')?.parentElement?.append(editor);
+
+		try {
+			await page.getByRole('button', { name: messages.ja.checkForUpdates }).click();
+			expect(editor.inert).toBe(false);
+			await page.getByRole('button', { name: messages.ja.installUpdate }).click();
+
+			await vi.waitFor(() => expect(editor.inert).toBe(true));
+			await expect.element(page.getByRole('dialog')).toHaveFocus();
+			await userEvent.tab();
+			expect(document.activeElement).not.toBe(editor);
+			expect(page.getByRole('dialog').element().contains(document.activeElement)).toBe(true);
+		} finally {
+			editor.remove();
+		}
+	});
 });
