@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { messages, type Locale } from '$lib/i18n';
-	import { checkForUpdate, formatUpdateMessage, type AvailableUpdate } from '$lib/updater';
+	import {
+		checkForUpdate,
+		describeUpdateError,
+		formatUpdateMessage,
+		type AvailableUpdate
+	} from '$lib/updater';
 
 	interface Props {
 		locale: Locale;
@@ -22,10 +27,6 @@
 		oninstallingchange(phase === 'installing');
 	});
 
-	function describeError(reason: unknown): string {
-		return reason instanceof Error ? reason.message : text.unknownError;
-	}
-
 	async function check() {
 		phase = 'checking';
 		failure = null;
@@ -34,7 +35,7 @@
 			phase = pendingUpdate ? 'available' : 'upToDate';
 		} catch (reason) {
 			phase = 'idle';
-			failure = `${text.updateCheckFailed}: ${describeError(reason)}`;
+			failure = `${text.updateCheckFailed}: ${describeUpdateError(reason, text.unknownError)}`;
 		}
 	}
 
@@ -51,7 +52,7 @@
 			});
 		} catch (reason) {
 			phase = 'available';
-			failure = `${text.updateInstallFailed}: ${describeError(reason)}`;
+			failure = `${text.updateInstallFailed}: ${describeUpdateError(reason, text.unknownError)}`;
 		}
 	}
 </script>

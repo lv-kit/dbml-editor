@@ -44,3 +44,9 @@ export async function checkForUpdate(): Promise<AvailableUpdate | null> {
 export function formatUpdateMessage(template: string, version: string): string {
 	return template.replaceAll('{version}', version);
 }
+
+// tauri-plugin-updater は Rust 側のエラーを文字列として reject する。
+export function describeUpdateError(reason: unknown, fallback: string): string {
+	const message = reason instanceof Error ? reason.message : reason;
+	return typeof message === 'string' && message.trim() !== '' ? message : fallback;
+}

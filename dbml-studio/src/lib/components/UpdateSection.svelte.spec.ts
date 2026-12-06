@@ -69,6 +69,28 @@ describe('UpdateSection', () => {
 		await expect.element(page.getByRole('button', { name: text.installUpdate })).toBeEnabled();
 	});
 
+	it('shows the reason when the check rejects with a plain string', async () => {
+		checkForUpdate.mockRejectedValue('signature mismatch');
+		renderSection();
+
+		await page.getByRole('button', { name: text.checkForUpdates }).click();
+
+		await expect.element(page.getByRole('alert')).toHaveTextContent('signature mismatch');
+		await expect.element(page.getByRole('alert')).not.toHaveTextContent(text.unknownError);
+	});
+
+	it('shows the reason when the install rejects with a plain string', async () => {
+		const install = vi.fn().mockRejectedValue('404 Not Found');
+		checkForUpdate.mockResolvedValue({ version: '1.2.3', install });
+		renderSection();
+
+		await page.getByRole('button', { name: text.checkForUpdates }).click();
+		await page.getByRole('button', { name: text.installUpdate }).click();
+
+		await expect.element(page.getByRole('alert')).toHaveTextContent('404 Not Found');
+		await expect.element(page.getByRole('alert')).not.toHaveTextContent(text.unknownError);
+	});
+
 	it('does not install or restart when the user declines to discard unsaved changes', async () => {
 		const install = vi.fn().mockResolvedValue(undefined);
 		checkForUpdate.mockResolvedValue({ version: '1.2.3', install });
