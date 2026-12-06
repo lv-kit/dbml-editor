@@ -41,6 +41,7 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 | `/signup/account`                      | → `/login?returnTo=<現在パス>` | email確認後にアカウント情報入力                         | → `/projects`                    |
 | `/projects`, `/projects/[id]`          | → `/login`                     | → `/signup`                                             | 表示                             |
 | `/organizations`, `/organizations/new` | → `/login?returnTo=<現在パス>` | → `/signup`（一覧のみ）                                 | 表示                             |
+| `/doc`, `/doc/*`                       | 表示（公開）                   | 表示（公開）                                            | 表示（公開）                     |
 | `/invitations`                         | → `/login?returnTo=<現在パス>` | 空の一覧                                                | 自分宛ての招待を表示             |
 
 業務ユーザー未登録の判定は、`auth_user_id` が Better Auth user ID に一致する有効な `user` 行がないこと。
@@ -96,7 +97,7 @@ Better Auth の `/api/auth/sign-out` API でセッションを失効させる。
 
 ログイン済みで、次のいずれにも当たらないページに表示する（判定は `web/src/lib/app-navigation.ts`）。
 
-- `/login`、`/signup`、`/demo` 配下
+- `/login`、`/signup`、`/demo`、`/doc` 配下（`/doc` は専用ヘッダーを持つ公開ドキュメント）
 - エディタ画面 `/projects/<id>`（専用ツールバーを持つ）
 
 内容はロゴ（`/projects` へのリンク）、ナビゲーション（プロジェクト / 組織。現在のセクションに `aria-current="page"`）、テーマ切替、アカウントメニュー（名前・メールアドレス・ログアウト）。アカウントメニューは Escape またはメニュー外のクリックで閉じる。
