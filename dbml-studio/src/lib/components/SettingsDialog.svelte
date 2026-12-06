@@ -24,6 +24,8 @@
 		onthemechange
 	}: Props = $props();
 	let dialog: HTMLDivElement | undefined = $state();
+	// インストール中に閉じると、確認済みの未保存状態が再起動までに変わりうるため閉じさせない。
+	let isInstalling = $state(false);
 	let text = $derived(messages[locale]);
 	const themeOptions: {
 		preference: ThemePreference;
@@ -39,14 +41,18 @@
 		tick().then(() => dialog?.focus());
 	});
 
+	function requestClose() {
+		if (!isInstalling) onclose();
+	}
+
 	function closeFromBackdrop(event: MouseEvent) {
-		if (event.target === event.currentTarget) onclose();
+		if (event.target === event.currentTarget) requestClose();
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
 			event.preventDefault();
-			onclose();
+			requestClose();
 			return;
 		}
 
@@ -100,7 +106,8 @@
 				<button
 					type="button"
 					class="rounded p-1 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-					onclick={onclose}
+					onclick={requestClose}
+					disabled={isInstalling}
 					aria-label={text.closeSettings}
 				>
 					<X class="size-5" />
@@ -151,7 +158,11 @@
 				</div>
 
 				{#if isTauriRuntime()}
-					<UpdateSection {locale} confirmInstall={confirmUpdateInstall} />
+					<UpdateSection
+						{locale}
+						confirmInstall={confirmUpdateInstall}
+						oninstallingchange={(installing) => (isInstalling = installing)}
+					/>
 				{/if}
 			</div>
 		</section>

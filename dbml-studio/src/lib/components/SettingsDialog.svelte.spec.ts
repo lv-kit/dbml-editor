@@ -5,7 +5,13 @@ import { messages, type Locale } from '$lib/i18n';
 import type { ThemePreference } from '$lib/theme';
 const { isTauriRuntime } = vi.hoisted(() => ({ isTauriRuntime: vi.fn(() => false) }));
 
+const { checkForUpdate } = vi.hoisted(() => ({ checkForUpdate: vi.fn() }));
+
 vi.mock('$lib/file-system', () => ({ isTauriRuntime }));
+vi.mock('$lib/updater', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/updater')>()),
+	checkForUpdate
+}));
 
 import SettingsDialog from './SettingsDialog.svelte';
 
@@ -131,5 +137,22 @@ describe('SettingsDialog', () => {
 		await expect
 			.element(page.getByRole('button', { name: messages.ja.checkForUpdates }))
 			.toBeInTheDocument();
+	});
+
+	it('stays open while an update is installing so edits cannot race the restart', async () => {
+		isTauriRuntime.mockReturnValue(true);
+		checkForUpdate.mockResolvedValue({ version: '1.2.3', install: () => new Promise(() => {}) });
+		const { onclose } = renderDialog();
+
+		await page.getByRole('button', { name: messages.ja.checkForUpdates }).click();
+		await page.getByRole('button', { name: messages.ja.installUpdate }).click();
+		await expect
+			.element(page.getByRole('button', { name: messages.ja.installUpdate }))
+			.toBeDisabled();
+		await userEvent.keyboard('{Escape}');
+		document.querySelector<HTMLElement>('[role="presentation"]')?.click();
+
+		expect(onclose).not.toHaveBeenCalled();
+		await expect.element(page.getByRole('button', { name: messages.ja.closeSettings })).toBeDisabled();
 	});
 });

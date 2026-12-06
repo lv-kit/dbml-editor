@@ -16,7 +16,7 @@ import UpdateSection from './UpdateSection.svelte';
 const text = messages.ja;
 
 function renderSection(confirmInstall: () => Promise<boolean> = async () => true) {
-	return render(UpdateSection, { locale: 'ja', confirmInstall });
+	return render(UpdateSection, { locale: 'ja', confirmInstall, oninstallingchange: vi.fn() });
 }
 
 describe('UpdateSection', () => {

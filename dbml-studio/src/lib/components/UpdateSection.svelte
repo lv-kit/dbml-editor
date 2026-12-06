@@ -6,16 +6,21 @@
 	interface Props {
 		locale: Locale;
 		confirmInstall: () => Promise<boolean>;
+		oninstallingchange: (installing: boolean) => void;
 	}
 
 	type Phase = 'idle' | 'checking' | 'upToDate' | 'available' | 'installing';
 
-	let { locale, confirmInstall }: Props = $props();
+	let { locale, confirmInstall, oninstallingchange }: Props = $props();
 	let text = $derived(messages[locale]);
 	let phase: Phase = $state('idle');
 	let pendingUpdate: AvailableUpdate | null = $state(null);
 	let failure: string | null = $state(null);
 	let progressPercent: number | null = $state(null);
+
+	$effect(() => {
+		oninstallingchange(phase === 'installing');
+	});
 
 	function describeError(reason: unknown): string {
 		return reason instanceof Error ? reason.message : text.unknownError;
