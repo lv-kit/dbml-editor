@@ -93,9 +93,11 @@ E2E は Playwright（`**/*.e2e.{ts,js}`）。`pnpm run build && pnpm run preview
 
 1. `dbml-studio/package.json`、`dbml-studio/src-tauri/tauri.conf.json`、`dbml-studio/src-tauri/Cargo.toml` の version を同じ値にして main へマージする。
 2. main のコミットにタグ `studio-vX.Y.Z` を付けて push する。Environment `release` に承認者を設定していれば、承認後にジョブが進む。
-3. ワークフローが次を検証する。どれかに失敗したら何も作らない。
-   - タグ形式、タグのコミットが `origin/main` に含まれること、3ファイルの version がタグと一致すること
-   - 署名に必要な Secrets / Variables がすべて設定されていること（未設定なら署名なしで続行せず失敗し、不足名をログに出す。値は出さない）
+3. ワークフローが次を検証する。
+   - タグ形式、タグのコミットが `origin/main` に含まれること、3ファイルの version がタグと一致すること。失敗したら draft Release を作らない
+   - GitHub App の資格情報が設定されていること。未設定なら draft Release を作らずに失敗する
+   - 署名に必要な Secrets / Variables がすべて設定されていること。この検査は draft Release の作成後、ビルドジョブの先頭で行う。未設定なら署名なしで続行せず失敗し、不足名をログに出す（値は出さない）。この場合、空の draft Release が `schemata-public` に残る
+   - 失敗した場合は、設定を直して同じタグのワークフローを再実行する。既存の draft Release を再利用する。不要になった draft は手動で削除する
 4. `lv-kit/schemata-public` の draft Release に、mac の `.dmg` / `.app.tar.gz` と Windows の `.exe`（NSIS）/ `.msi`、各 `.sig`、`latest.json` が揃っていることを確認し、動作確認してから手動で公開する。公開済みのタグには上書きしない。
 
 ### 事前準備（人間が行う）
