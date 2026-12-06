@@ -191,6 +191,10 @@ Ref: posts.user_id > users.id`;
 							</li>
 						{/each}
 					</ul>
+					<a href="/doc/studio" class="{buttonVariants({ variant: 'outline' })} mt-6">
+						DBML Studio の使い方
+						<ArrowRight aria-hidden="true" />
+					</a>
 				</div>
 				<div class="rounded-xl border border-border bg-muted/40 p-4 sm:p-6">
 					<DesktopAppPreview />
