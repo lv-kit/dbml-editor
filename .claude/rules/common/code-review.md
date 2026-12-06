@@ -21,11 +21,11 @@
 
 ## 区分ごとの reviewer とサイクル上限
 
-reviewer は同じメッセージで並列起動する。`ocr-delegate-reviewer` の実行モード（API モード優先、使えなければプロバイダーモード）とモデル（Claude Code 実装中は Claude Opus 5.5 / medium、Codex 実装中は gpt-6.2-sol / medium。OCR が除外したファイルも同じモデルがレビューする）は `AGENTS.md` のコードレビュー節に従う。
+reviewer は同じメッセージで並列起動する。`ocr-delegate-reviewer` の実行モード（API モード優先、使えなければプロバイダーモード）とモデル（Claude Code 実装中は Claude Opus 5.5 / medium、Codex 実装中は gpt-6.2-sol / medium）は `AGENTS.md` のコードレビュー節に従う。OCR が除外したファイルは `ocr-excluded-reviewer`（Claude Code 実装中は Claude Sonnet 5.5 / medium、Codex 実装中は gpt-6.1-terra / medium）がレビューする。
 
-- **R0**: `ocr-delegate-reviewer`（OCR が除外した文書は `ocr-delegate-reviewer` のモデルが直接レビュー）。上限1周。
-- **R1**: `ocr-delegate-reviewer`。上限2周。
-- **R2**: `ocr-delegate-reviewer` と `security-reviewer`。`web/migrations/**`・`web/src/lib/server/db/**` を含む場合は `database-reviewer` も追加する。上限3周。
+- **R0**: `ocr-delegate-reviewer`（OCR が除外した文書は `ocr-excluded-reviewer` がレビュー）。上限1周。
+- **R1**: `ocr-delegate-reviewer`（除外ファイルがあれば `ocr-excluded-reviewer` も）。上限2周。
+- **R2**: `ocr-delegate-reviewer`（除外ファイルがあれば `ocr-excluded-reviewer` も）と `security-reviewer`。`web/migrations/**`・`web/src/lib/server/db/**` を含む場合は `database-reviewer` も追加する。上限3周。
 
 ## 完了ゲート
 
