@@ -10,7 +10,7 @@ vi.mock('@tauri-apps/plugin-updater', () => ({ check }));
 vi.mock('@tauri-apps/plugin-process', () => ({ relaunch }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri }));
 
-import { checkForUpdate, formatUpdateMessage } from './updater';
+import { checkForUpdate, describeUpdateError, formatUpdateMessage } from './updater';
 
 describe('checkForUpdate', () => {
 	beforeEach(() => {
@@ -75,5 +75,29 @@ describe('checkForUpdate', () => {
 describe('formatUpdateMessage', () => {
 	it('substitutes the version placeholder', () => {
 		expect(formatUpdateMessage('v{version} available', '1.2.3')).toBe('v1.2.3 available');
+	});
+});
+
+describe('describeUpdateError', () => {
+	const fallback = 'unknown';
+
+	it('uses the message of an Error', () => {
+		expect(describeUpdateError(new Error('network down'), fallback)).toBe('network down');
+	});
+
+	it('uses a string reason as is, because the updater plugin rejects with strings', () => {
+		expect(describeUpdateError('signature mismatch', fallback)).toBe('signature mismatch');
+	});
+
+	it.each([['', ''], ['   ', '']])('falls back for blank string %j', (reason) => {
+		expect(describeUpdateError(reason, fallback)).toBe(fallback);
+	});
+
+	it.each([[undefined], [null], [42], [{ message: 'x' }]])('falls back for %j', (reason) => {
+		expect(describeUpdateError(reason, fallback)).toBe(fallback);
+	});
+
+	it('falls back for an Error with an empty message', () => {
+		expect(describeUpdateError(new Error(''), fallback)).toBe(fallback);
 	});
 });
