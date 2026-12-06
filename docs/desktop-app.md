@@ -121,7 +121,7 @@ Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `process` / `updater` 
 | 失敗 | `role="alert"` で `{操作別の文言}: {エラーメッセージ}`。確認失敗は再度「更新を確認」、インストール失敗は再度「更新して再起動」で再試行できる |
 
 - 更新情報は `tauri.conf.json` の `plugins.updater.endpoints`（`https://github.com/lv-kit/schemata-public/releases/latest/download/latest.json`）から取得する。Release は draft では `latest` にならないため、公開するまで配信されない。
-- 更新ファイルは `plugins.updater.pubkey` の公開鍵で署名検証する。署名検証に失敗した更新はインストールしない。リポジトリの `pubkey` は空で、リリースビルドが Variable `TAURI_UPDATER_PUBKEY` から注入する（[environment-and-operations.md](environment-and-operations.md)）。`pubkey` が使われるのは署名検証だけなので、`pubkey` が空の開発ビルドでも更新の確認自体は成功する。新しいバージョンが公開されていれば「バージョン {version} が利用できます」と表示され、「更新して再起動」でダウンロードした後、署名検証でインストールに失敗する。
+- 更新ファイルは `plugins.updater.pubkey` の公開鍵で署名検証する。署名検証に失敗した更新はインストールしない。リポジトリの `pubkey` は空で、リリースビルドが Variable `TAURI_UPDATER_PUBKEY` から注入する（[environment-and-operations.md](environment-and-operations.md)）。`pubkey` が使われるのは署名検証だけなので、更新の確認の成否は `pubkey` に左右されない。配布先に公開済みの Release があり、`latest.json` に新しいバージョンがあれば「バージョン {version} が利用できます」と表示され、「更新して再起動」でダウンロードした後、署名検証でインストールに失敗する。公開済みの Release がなければ `latest.json` が 404 になり、確認が失敗する。
 - 「更新して再起動」は、未保存の変更（`isEdited`）があるとき、インストール前に破棄してよいかを確認する（新規作成・開くと同じ確認）。キャンセルするとインストールしない。
 - インストール中は設定ダイアログを閉じられない（Escape・背景クリック・閉じるボタンを無効にする）。あわせて背面のページを `inert` にし、フォーカスをダイアログへ戻す。確認後にエディタを編集して未保存の変更が再起動で消えるのを防ぐため。
 - インストールに成功したら `relaunch()` でアプリを再起動する。失敗時は再起動しない。
