@@ -3,10 +3,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { messages, type Locale } from '$lib/i18n';
 import type { ThemePreference } from '$lib/theme';
+const { isTauriRuntime } = vi.hoisted(() => ({ isTauriRuntime: vi.fn(() => false) }));
+
+const { checkForUpdate } = vi.hoisted(() => ({ checkForUpdate: vi.fn() }));
+
+vi.mock('$lib/file-system', () => ({ isTauriRuntime }));
+vi.mock('$lib/updater', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/updater')>()),
+	checkForUpdate
+}));
+
 import SettingsDialog from './SettingsDialog.svelte';
 
 function renderDialog(options: { locale?: Locale; themePreference?: ThemePreference } = {}) {
 	const callbacks = {
+		confirmUpdateInstall: vi.fn().mockResolvedValue(true),
 		onclose: vi.fn(),
 		onlocalechange: vi.fn(),
 		onthemechange: vi.fn()
@@ -107,5 +118,65 @@ describe('SettingsDialog', () => {
 
 		await userEvent.keyboard('{Tab}');
 		await expect.element(closeButton).toHaveFocus();
+	});
+
+	it('hides the update section outside the Tauri runtime', async () => {
+		isTauriRuntime.mockReturnValue(false);
+		renderDialog();
+
+		await expect.element(page.getByRole('dialog')).toBeInTheDocument();
+		await expect
+			.element(page.getByRole('button', { name: messages.ja.checkForUpdates }))
+			.not.toBeInTheDocument();
+	});
+
+	it('shows the update section in the Tauri runtime', async () => {
+		isTauriRuntime.mockReturnValue(true);
+		renderDialog();
+
+		await expect
+			.element(page.getByRole('button', { name: messages.ja.checkForUpdates }))
+			.toBeInTheDocument();
+	});
+
+	it('stays open while an update is installing so edits cannot race the restart', async () => {
+		isTauriRuntime.mockReturnValue(true);
+		checkForUpdate.mockResolvedValue({ version: '1.2.3', install: () => new Promise(() => {}) });
+		const { onclose } = renderDialog();
+
+		await page.getByRole('button', { name: messages.ja.checkForUpdates }).click();
+		await page.getByRole('button', { name: messages.ja.installUpdate }).click();
+		await expect
+			.element(page.getByRole('button', { name: messages.ja.installUpdate }))
+			.toBeDisabled();
+		await userEvent.keyboard('{Escape}');
+		document.querySelector<HTMLElement>('[role="presentation"]')?.click();
+
+		expect(onclose).not.toHaveBeenCalled();
+		await expect.element(page.getByRole('button', { name: messages.ja.closeSettings })).toBeDisabled();
+	});
+
+	it('makes the rest of the page inert and keeps focus in the dialog while installing', async () => {
+		isTauriRuntime.mockReturnValue(true);
+		checkForUpdate.mockResolvedValue({ version: '1.2.3', install: () => new Promise(() => {}) });
+		const editor = document.createElement('button');
+		editor.textContent = 'editor';
+		renderDialog();
+		// 実画面ではダイアログとページ本体は同じ親の直下に並ぶ。
+		document.querySelector('[role="presentation"]')?.parentElement?.append(editor);
+
+		try {
+			await page.getByRole('button', { name: messages.ja.checkForUpdates }).click();
+			expect(editor.inert).toBe(false);
+			await page.getByRole('button', { name: messages.ja.installUpdate }).click();
+
+			await vi.waitFor(() => expect(editor.inert).toBe(true));
+			await expect.element(page.getByRole('dialog')).toHaveFocus();
+			await userEvent.tab();
+			expect(document.activeElement).not.toBe(editor);
+			expect(page.getByRole('dialog').element().contains(document.activeElement)).toBe(true);
+		} finally {
+			editor.remove();
+		}
 	});
 });

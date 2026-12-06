@@ -1,0 +1,311 @@
+name: Release DBML Studio
+
+# タグ push だけで起動する。pull_request / pull_request_target では起動しない。
+# 署名用 Secrets は Environment `release`（タグ `studio-v*` に限定）にだけ置く。
+on:
+  push:
+    tags:
+      - 'studio-v*'
+
+permissions: {}
+
+concurrency:
+  group: release-studio-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  DISTRIBUTION_OWNER: lv-kit
+  DISTRIBUTION_REPO: schemata-public
+  DISTRIBUTION_BRANCH: main
+
+jobs:
+  verify:
+    name: Verify tag and versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify tag format, main ancestry and version consistency
+        id: verify
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          TAG_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$TAG_NAME" =~ ^studio-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::タグ形式が不正: $TAG_NAME (期待: studio-vMAJOR.MINOR.PATCH)"
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+
+          # main に含まれないコミットからはリリースしない。
+          if ! git merge-base --is-ancestor "$TAG_SHA" origin/main; then
+            echo "::error::タグのコミットが main に含まれていない"
+            exit 1
+          fi
+
+          package_version="$(jq -r .version dbml-studio/package.json)"
+          tauri_version="$(jq -r .version dbml-studio/src-tauri/tauri.conf.json)"
+          cargo_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' dbml-studio/src-tauri/Cargo.toml | head -n 1)"
+
+          for pair in "package.json=$package_version" "tauri.conf.json=$tauri_version" "Cargo.toml=$cargo_version"; do
+            if [[ "${pair#*=}" != "$version" ]]; then
+              echo "::error::${pair%%=*} の version (${pair#*=}) がタグの version ($version) と一致しない"
+              exit 1
+            fi
+          done
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  create-release:
+    name: Create draft release
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: release
+    permissions: {}
+    outputs:
+      release-id: ${{ steps.release.outputs.release-id }}
+    steps:
+      - name: Require release app credentials
+        env:
+          HAS_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID != '' }}
+          HAS_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}
+        run: |
+          missing=()
+          [[ "$HAS_CLIENT_ID" == "true" ]] || missing+=("vars.RELEASE_APP_CLIENT_ID")
+          [[ "$HAS_PRIVATE_KEY" == "true" ]] || missing+=("secrets.RELEASE_APP_PRIVATE_KEY")
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::未設定: ${missing[*]} (Environment 'release' に登録する。手順は docs/environment-and-operations.md)"
+            exit 1
+          fi
+
+      - name: Create token for the distribution repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ env.DISTRIBUTION_OWNER }}
+          repositories: ${{ env.DISTRIBUTION_REPO }}
+          permission-contents: write
+
+      - name: Find or create the draft release
+        id: release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RELEASE_TAG: v${{ needs.verify.outputs.version }}
+          RELEASE_NAME: DBML Studio ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          repository="$DISTRIBUTION_OWNER/$DISTRIBUTION_REPO"
+
+          matching_ids="$(gh api "repos/$repository/releases?per_page=100" --paginate \
+            --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id")"
+          release_id="${matching_ids%%$'\n'*}"
+
+          if [[ -n "$release_id" ]]; then
+            is_draft="$(gh api "repos/$repository/releases/$release_id" --jq .draft)"
+            if [[ "$is_draft" != "true" ]]; then
+              echo "::error::$RELEASE_TAG は既に公開済み。公開済みリリースへは上書きしない"
+              exit 1
+            fi
+          else
+            release_id="$(gh api -X POST "repos/$repository/releases" \
+              -f tag_name="$RELEASE_TAG" \
+              -f target_commitish="$DISTRIBUTION_BRANCH" \
+              -f name="$RELEASE_NAME" \
+              -F draft=true \
+              --jq .id)"
+          fi
+
+          echo "release-id=$release_id" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: [verify, create-release]
+    runs-on: ${{ matrix.runner }}
+    environment: release
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            runner: macos-latest
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin --bundles app,dmg
+          - name: Windows
+            runner: windows-latest
+            rust-targets: ''
+            args: --bundles nsis,msi
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require signing credentials
+        env:
+          RUNNER_KIND: ${{ runner.os }}
+          HAS_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID != '' }}
+          HAS_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}
+          HAS_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY != '' }}
+          HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_UPDATER_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+          HAS_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          HAS_APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY != '' }}
+          HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' }}
+          HAS_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD != '' }}
+          HAS_APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID != '' }}
+          HAS_AZURE_ENDPOINT: ${{ vars.AZURE_ARTIFACT_SIGNING_ENDPOINT != '' }}
+          HAS_AZURE_ACCOUNT: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT != '' }}
+          HAS_AZURE_PROFILE: ${{ vars.AZURE_ARTIFACT_SIGNING_PROFILE != '' }}
+          HAS_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
+          HAS_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          HAS_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+        run: |
+          set -euo pipefail
+          required=(
+            HAS_APP_CLIENT_ID=vars.RELEASE_APP_CLIENT_ID
+            HAS_APP_PRIVATE_KEY=secrets.RELEASE_APP_PRIVATE_KEY
+            HAS_UPDATER_PUBKEY=vars.TAURI_UPDATER_PUBKEY
+            HAS_UPDATER_KEY=secrets.TAURI_SIGNING_PRIVATE_KEY
+            HAS_UPDATER_KEY_PASSWORD=secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          )
+          if [[ "$RUNNER_KIND" == "macOS" ]]; then
+            required+=(
+              HAS_APPLE_CERTIFICATE=secrets.APPLE_CERTIFICATE
+              HAS_APPLE_CERTIFICATE_PASSWORD=secrets.APPLE_CERTIFICATE_PASSWORD
+              HAS_APPLE_SIGNING_IDENTITY=vars.APPLE_SIGNING_IDENTITY
+              HAS_APPLE_ID=secrets.APPLE_ID
+              HAS_APPLE_PASSWORD=secrets.APPLE_PASSWORD
+              HAS_APPLE_TEAM_ID=vars.APPLE_TEAM_ID
+            )
+          else
+            required+=(
+              HAS_AZURE_ENDPOINT=vars.AZURE_ARTIFACT_SIGNING_ENDPOINT
+              HAS_AZURE_ACCOUNT=vars.AZURE_ARTIFACT_SIGNING_ACCOUNT
+              HAS_AZURE_PROFILE=vars.AZURE_ARTIFACT_SIGNING_PROFILE
+              HAS_AZURE_TENANT_ID=secrets.AZURE_TENANT_ID
+              HAS_AZURE_CLIENT_ID=secrets.AZURE_CLIENT_ID
+              HAS_AZURE_CLIENT_SECRET=secrets.AZURE_CLIENT_SECRET
+            )
+          fi
+
+          missing=()
+          for entry in "${required[@]}"; do
+            flag_name="${entry%%=*}"
+            if [[ "${!flag_name}" != "true" ]]; then
+              missing+=("${entry#*=}")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::未設定のため署名できない。署名なしでは配布しない: ${missing[*]}"
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: dbml-studio/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: dbml-studio/pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.rust-targets }}
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: dbml-studio/src-tauri
+
+      - name: Install dependencies
+        working-directory: dbml-studio
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Azure Artifact Signing CLI
+        if: runner.os == 'Windows'
+        run: cargo install artifact-signing-cli --version 0.12.0 --locked
+
+      - name: Write release-only Tauri config
+        id: tauri-config
+        env:
+          RUNNER_KIND: ${{ runner.os }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          SIGNING_ENDPOINT: ${{ vars.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.AZURE_ARTIFACT_SIGNING_PROFILE }}
+        run: |
+          set -euo pipefail
+          config_path="dbml-studio/src-tauri/tauri.release.conf.json"
+
+          # 更新鍵の公開鍵はリポジトリではなく Environment の Variable から注入する。
+          jq -n --arg pubkey "$UPDATER_PUBKEY" \
+            '{plugins: {updater: {pubkey: $pubkey}}}' > "$config_path"
+
+          if [[ "$RUNNER_KIND" == "Windows" ]]; then
+            # signCommand はシェルで実行されるため、値は安全な文字だけに限定する。
+            safe='^[A-Za-z0-9._:/-]+$'
+            for value in "$SIGNING_ENDPOINT" "$SIGNING_ACCOUNT" "$SIGNING_PROFILE"; do
+              if [[ ! "$value" =~ $safe ]]; then
+                echo "::error::Azure Artifact Signing の設定値に使えない文字が含まれる"
+                exit 1
+              fi
+            done
+            jq --arg command "artifact-signing-cli -e $SIGNING_ENDPOINT -a $SIGNING_ACCOUNT -c $SIGNING_PROFILE -d DBML-Studio %1" \
+              '.bundle.windows.signCommand = $command' "$config_path" > "$config_path.tmp"
+            mv "$config_path.tmp" "$config_path"
+          fi
+
+      - name: Create token for the distribution repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ env.DISTRIBUTION_OWNER }}
+          repositories: ${{ env.DISTRIBUTION_REPO }}
+          permission-contents: write
+
+      - name: Build, sign and upload to the draft release
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        with:
+          projectPath: dbml-studio
+          tauriScript: pnpm tauri
+          owner: ${{ env.DISTRIBUTION_OWNER }}
+          repo: ${{ env.DISTRIBUTION_REPO }}
+          releaseCommitish: ${{ env.DISTRIBUTION_BRANCH }}
+          releaseId: ${{ needs.create-release.outputs.release-id }}
+          tagName: v${{ needs.verify.outputs.version }}
+          releaseDraft: true
+          updaterJsonPreferNsis: true
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json

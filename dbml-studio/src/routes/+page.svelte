@@ -495,6 +495,7 @@ Table users {
 	<SettingsDialog
 		{locale}
 		{themePreference}
+		confirmUpdateInstall={confirmDiscardIfEdited}
 		onclose={closeSettings}
 		onlocalechange={changeLocale}
 		onthemechange={changeTheme}

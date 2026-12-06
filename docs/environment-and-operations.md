@@ -17,7 +17,7 @@
 
 秘密情報をコードに直書きしないこと。`.env*` の読み取りは permissions.deny で禁止されている。
 
-`dbml-studio/` に環境変数はない。
+`dbml-studio/` の実行時に環境変数はない。リリースビルドの Secrets / Variables は「リリース（dbml-studio）」節を参照。
 
 ## ローカル実行
 
@@ -84,3 +84,59 @@ E2E は Playwright（`**/*.e2e.{ts,js}`）。`pnpm run build && pnpm run preview
 ## Git 運用
 
 ベースブランチは `main`（保護対象）。作業ブランチは `<tool>/<topic>`。詳細は `.claude/rules/common/git-workflow.md`。
+
+## リリース（dbml-studio）
+
+`.github/workflows/release-studio.yml` が、タグ `studio-vMAJOR.MINOR.PATCH` の push で mac（universal）と Windows をビルド・署名し、配布専用リポジトリ `lv-kit/schemata-public` に **draft の Release**（タグ `vMAJOR.MINOR.PATCH`）として成果物と `latest.json` を作る。lint・テストだけの CI は設けない。
+
+### 手順
+
+1. `dbml-studio/package.json`、`dbml-studio/src-tauri/tauri.conf.json`、`dbml-studio/src-tauri/Cargo.toml` の version を同じ値にして main へマージする。
+2. main のコミットにタグ `studio-vX.Y.Z` を付けて push する。Environment `release` に承認者を設定していれば、承認後にジョブが進む。
+3. ワークフローが次を検証する。どれかに失敗したら何も作らない。
+   - タグ形式、タグのコミットが `origin/main` に含まれること、3ファイルの version がタグと一致すること
+   - 署名に必要な Secrets / Variables がすべて設定されていること（未設定なら署名なしで続行せず失敗し、不足名をログに出す。値は出さない）
+4. `lv-kit/schemata-public` の draft Release に、mac の `.dmg` / `.app.tar.gz` と Windows の `.exe`（NSIS）/ `.msi`、各 `.sig`、`latest.json` が揃っていることを確認し、動作確認してから手動で公開する。公開済みのタグには上書きしない。
+
+### 事前準備（人間が行う）
+
+| 準備 | 内容 |
+|---|---|
+| Environment | dbml-editor に `release` を作る。Deployment の対象を「タグ `studio-v*`」に限定し、必要なら承認者を付ける。以下の Secrets / Variables はすべてここに置く（リポジトリ全体には置かない） |
+| GitHub App | `lv-kit/schemata-public` だけにインストールし、権限は Repository permissions の Contents: Read and write のみ。ワークフローが実行ごとに短命トークンを発行する |
+| updater 鍵 | `pnpm tauri signer generate` で生成する。秘密鍵とパスワードは Secrets、公開鍵は Variable。**鍵を紛失・変更すると、配布済みアプリは更新できなくなる** |
+| Apple | Developer ID Application 証明書（`.p12`）、公証用の Apple ID と app-specific password、Team ID |
+| Azure Artifact Signing | アカウントと Certificate Profile を作り、署名権限を持つサービスプリンシパルを用意する |
+
+### Secrets（Environment `release`）
+
+| 名前 | 用途 |
+|---|---|
+| `RELEASE_APP_PRIVATE_KEY` | GitHub App の秘密鍵（PEM） |
+| `TAURI_SIGNING_PRIVATE_KEY` | updater 署名の秘密鍵 |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 同パスワード |
+| `APPLE_CERTIFICATE` | `.p12` を base64 にした値 |
+| `APPLE_CERTIFICATE_PASSWORD` | `.p12` のパスワード |
+| `APPLE_ID` | 公証に使う Apple ID |
+| `APPLE_PASSWORD` | app-specific password |
+| `AZURE_TENANT_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET` | Artifact Signing を呼ぶサービスプリンシパル |
+
+### Variables（Environment `release`）
+
+| 名前 | 用途 |
+|---|---|
+| `RELEASE_APP_CLIENT_ID` | GitHub App の Client ID |
+| `TAURI_UPDATER_PUBKEY` | updater の公開鍵（`.pub` の中身） |
+| `APPLE_SIGNING_IDENTITY` | 例: `Developer ID Application: 会社名 (TEAMID)` |
+| `APPLE_TEAM_ID` | Apple Team ID |
+| `AZURE_ARTIFACT_SIGNING_ENDPOINT` | 例: `https://jpe.codesigning.azure.net`（アカウントのリージョンに合わせる） |
+| `AZURE_ARTIFACT_SIGNING_ACCOUNT` | Artifact Signing のアカウント名 |
+| `AZURE_ARTIFACT_SIGNING_PROFILE` | Certificate Profile 名 |
+
+### 構成の要点
+
+- 署名用 Secrets は、確認ステップと `tauri-apps/tauri-action` のステップにだけ渡す。ログには出さない。
+- 権限は `permissions: {}` を既定にし、チェックアウトするジョブだけ `contents: read` を付ける。サードパーティ Action はコミット SHA で固定する。
+- `schemata-public` への書き込みには GitHub App の短命トークンだけを使う。`GITHUB_TOKEN` は dbml-editor にしか書けない。
+- Windows の `signCommand` と updater の公開鍵は、ビルド時に生成する `src-tauri/tauri.release.conf.json`（コミットしない）で上書きする。`signCommand` に入れる値は英数字と `.` `_` `:` `/` `-` に限定する。
+- 配布先 Release の公開は手動。署名と公証が正しいことを確認する前に `releases/latest` を更新しない。
