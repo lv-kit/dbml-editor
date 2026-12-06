@@ -10,6 +10,7 @@ argument-hint: "[--from <base> --to <head>]"
 1. 作業中の変更をローカルコミットし、レビュー範囲（1周目は `git merge-base origin/main HEAD` から HEAD、2周目以降は前回レビューした HEAD から HEAD。引数があればその範囲）の `git diff --name-only <from> <to>` で R0 / R1 / R2 を判定する
 2. 区分の reviewer を同じメッセージで並列起動する
    - 全区分: `ocr-delegate-reviewer`（API モード優先、使えなければプロバイダーモード。モードの選び方は `AGENTS.md` のコードレビュー節。同じ範囲を `--from <from> --to <to>` で `ocr` に渡す）
+   - 全区分: OCR が除外したファイル（Markdown などの文書、未対応拡張子）があるとき `ocr-excluded-reviewer`（`ocr-delegate-reviewer` と並列）
    - R2: `security-reviewer`。migrations・DB を含めば `database-reviewer` も
 3. 指摘を統合し、ブロッキング指摘を修正担当へ渡す。修正担当は修正前に失敗テストまたはコード経路で再現を示し、再現できない指摘は棄却理由を記録する（security・database reviewer の Critical・High は reviewer が取り下げたときだけ棄却）
 4. 修正し、影響する検査を再実行して、修正をローカルコミットする

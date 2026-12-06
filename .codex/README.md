@@ -37,12 +37,13 @@ context-package.sh で現状収集
 
 - 設計・計画・セルフレビュー: `gpt-5.6-sol`, `model_reasoning_effort = "high"`
 - 調査・実装・Git 公開: `gpt-5.6-terra`, `model_reasoning_effort = "medium"`
-- コードレビュー（`ocr-delegate-reviewer`）: `gpt-6.1-terra`, `model_reasoning_effort = "medium"`（`AGENTS.md` のコードレビュー節と揃える）
+- コードレビュー（`ocr-delegate-reviewer`）: `gpt-6.2-sol`, `model_reasoning_effort = "medium"`（`AGENTS.md` のコードレビュー節と揃える）
+- OCR が除外したファイルのレビュー（`ocr-excluded-reviewer`）: `gpt-6.1-terra`, `model_reasoning_effort = "medium"`
 - 管理セッションの指示は `config.toml` の `developer_instructions` に置く。このファイルは実装セッションも読むため、指示はサンドボックスが read-only のときだけ管理セッションとして振る舞う条件付きにしている。
 - 管理セッション自身は read-only。実装は実装セッションの `implementer`、commit/push/PR は実装セッションの `git-publisher` が担当する
-- Codex 側のレビューは `ocr-delegate-reviewer` を基本とし、リスク区分 R2 では `security-auditor`、`database-reviewer` を追加する（`.claude/rules/common/code-review.md`）
+- Codex 側のレビューは `ocr-delegate-reviewer`（OCR が除外したファイルは `ocr-excluded-reviewer`）を基本とし、リスク区分 R2 では `security-auditor`、`database-reviewer` を追加する（`.claude/rules/common/code-review.md`）
 - サブエージェントのサンドボックスと権限は、起動元セッションのものを引き継ぐ。`agents/*.toml` の `sandbox_mode` はサブエージェントには適用されない（Codex がロールの設定を当てたあとに、起動元の権限で上書きする）。
-  - 管理セッション（read-only）から起動したエージェントは、すべて read-only で動く。レビュー系エージェント（`ocr-delegate-reviewer`・`security-auditor`・`database-reviewer`）が書き込まないことは、この継承と `developer_instructions` の変更禁止の指示で担保する。
+  - 管理セッション（read-only）から起動したエージェントは、すべて read-only で動く。レビュー系エージェント（`ocr-delegate-reviewer`・`ocr-excluded-reviewer`・`security-auditor`・`database-reviewer`）が書き込まないことは、この継承と `developer_instructions` の変更禁止の指示で担保する。
   - 実装セッション（workspace-write）から完了ゲートのために起動したレビュー系エージェントは、workspace-write を引き継ぐ。このとき書き込まないことは、`developer_instructions` の変更禁止の指示だけで担保する。
   - `implementer`・`git-publisher` は管理セッションから起動しない。workspace-write で起動した Codex 実装セッションから起動し、その権限を引き継がせる。実装セッションはリポジトリ（または作業ブランチの worktree）で `codex --sandbox workspace-write --ask-for-approval on-request` として起動する。管理セッションとはセッションを分け、タスクは `tasks/backlog/` 経由で渡す。
   - 両エージェントは作業開始時にサンドボックスを確認し、read-only なら変更せず、追加権限も求めずに停止して報告する。

@@ -1,6 +1,6 @@
 # REVIEW.md（レビュー観点と指摘書式の正本）
 
-すべての reviewer（`ocr-delegate-reviewer`、`security-reviewer`、`database-reviewer`、Codex・Gemini の同等エージェント）は、レビュー前にこのファイルを読む。手順（リスク区分・並列起動・完了ゲート・サイクル上限）は `.claude/rules/common/code-review.md` が正本。
+すべての reviewer（`ocr-delegate-reviewer`、`ocr-excluded-reviewer`、`security-reviewer`、`database-reviewer`、Codex・Gemini の同等エージェント）は、レビュー前にこのファイルを読む。手順（リスク区分・並列起動・完了ゲート・サイクル上限）は `.claude/rules/common/code-review.md` が正本。
 
 レビューは「誰が読んだか」ではなく「何が起きうるか、どのチェックで捕まるか」で行う。
 
@@ -31,4 +31,4 @@
 
 ## 文書の差分
 
-OCR が除外した文書（`ocr review --preview` の `will_review: false`、または `ocr delegate preview` の Excluded）は、記述の誤り、現在の仕様・実装・他の文書との矛盾、古い記述の残り、リンク切れ、手順の再現性を確認する。
+OCR が除外した文書（`ocr review --preview` の `will_review: false`、または `ocr delegate preview` の Excluded）は `ocr-excluded-reviewer` が、記述の誤り、現在の仕様・実装・他の文書との矛盾、古い記述の残り、リンク切れ、手順の再現性を確認する。

@@ -40,6 +40,10 @@ config_file = "agents/explorer.toml"
 description = "Open Code Review による差分レビュー（API モード優先、使えなければプロバイダーモード）"
 config_file = "agents/ocr-delegate-reviewer.toml"
 
+[agents.ocr-excluded-reviewer]
+description = "OCR が除外したファイル（文書など）の差分レビュー"
+config_file = "agents/ocr-excluded-reviewer.toml"
+
 [agents.security-auditor]
 description = "認証・認可の監査"
 config_file = "agents/security-auditor.toml"

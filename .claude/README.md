@@ -32,7 +32,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 
 ## agents 一覧
 
-planner, planner-deep, code-explorer, ocr-delegate-reviewer, security-reviewer, database-reviewer, performance-optimizer, tdd-guide, build-error-resolver, code-simplifier, doc-updater, git-publisher, git-checkpoint
+planner, planner-deep, code-explorer, ocr-delegate-reviewer, ocr-excluded-reviewer, security-reviewer, database-reviewer, performance-optimizer, tdd-guide, build-error-resolver, code-simplifier, doc-updater, git-publisher, git-checkpoint
 
 ## 数のドリフト防止
 
