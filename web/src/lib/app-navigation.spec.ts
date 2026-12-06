@@ -20,6 +20,15 @@ describe('shouldShowAppHeader', () => {
 		expect(shouldShowAppHeader('/signup/account', true)).toBe(false);
 	});
 
+	it('hides the header on the public documentation, which has its own header', () => {
+		expect(shouldShowAppHeader('/doc', true)).toBe(false);
+		expect(shouldShowAppHeader('/doc/studio', true)).toBe(false);
+	});
+
+	it('does not treat paths that only share the prefix as documentation', () => {
+		expect(shouldShowAppHeader('/docs', true)).toBe(true);
+	});
+
 	it('hides the header in the editor, which has its own toolbar', () => {
 		expect(shouldShowAppHeader('/projects/abc123', true)).toBe(false);
 	});
