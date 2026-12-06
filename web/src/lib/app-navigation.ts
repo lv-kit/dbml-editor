@@ -9,7 +9,7 @@ export const NAVIGATION_ITEMS: ReadonlyArray<{
 	{ section: 'organizations', href: '/organizations', label: '組織' }
 ];
 
-const PATHS_WITHOUT_APP_HEADER = ['/login', '/signup', '/demo'];
+const PATHS_WITHOUT_APP_HEADER = ['/login', '/signup', '/demo', '/doc'];
 const EDITOR_PATH_PATTERN = /^\/projects\/[^/]+\/?$/;
 
 function isWithinPath(pathname: string, basePath: string): boolean {
