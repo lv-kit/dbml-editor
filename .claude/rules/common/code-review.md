@@ -21,7 +21,7 @@
 
 ## 区分ごとの reviewer とサイクル上限
 
-reviewer は同じメッセージで並列起動する。`ocr-delegate-reviewer` の実行モード（API モード優先、使えなければプロバイダーモード）とモデル（Claude Code 実装中は Claude Opus 5.5 / medium、Codex 実装中は gpt-6.1-terra / medium。OCR が除外したファイルも同じモデルがレビューする）は `AGENTS.md` のコードレビュー節に従う。
+reviewer は同じメッセージで並列起動する。`ocr-delegate-reviewer` の実行モード（API モード優先、使えなければプロバイダーモード）とモデル（Claude Code 実装中は Claude Opus 5.5 / medium、Codex 実装中は gpt-6.2-sol / medium。OCR が除外したファイルも同じモデルがレビューする）は `AGENTS.md` のコードレビュー節に従う。
 
 - **R0**: `ocr-delegate-reviewer`（OCR が除外した文書は `ocr-delegate-reviewer` のモデルが直接レビュー）。上限1周。
 - **R1**: `ocr-delegate-reviewer`。上限2周。

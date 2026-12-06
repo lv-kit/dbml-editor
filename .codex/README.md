@@ -37,7 +37,7 @@ context-package.sh で現状収集
 
 - 設計・計画・セルフレビュー: `gpt-5.6-sol`, `model_reasoning_effort = "high"`
 - 調査・実装・Git 公開: `gpt-5.6-terra`, `model_reasoning_effort = "medium"`
-- コードレビュー（`ocr-delegate-reviewer`）: `gpt-6.1-terra`, `model_reasoning_effort = "medium"`（`AGENTS.md` のコードレビュー節と揃える）
+- コードレビュー（`ocr-delegate-reviewer`）: `gpt-6.2-sol`, `model_reasoning_effort = "medium"`（`AGENTS.md` のコードレビュー節と揃える）
 - 管理セッションの指示は `config.toml` の `developer_instructions` に置く。このファイルは実装セッションも読むため、指示はサンドボックスが read-only のときだけ管理セッションとして振る舞う条件付きにしている。
 - 管理セッション自身は read-only。実装は実装セッションの `implementer`、commit/push/PR は実装セッションの `git-publisher` が担当する
 - Codex 側のレビューは `ocr-delegate-reviewer` を基本とし、リスク区分 R2 では `security-auditor`、`database-reviewer` を追加する（`.claude/rules/common/code-review.md`）
