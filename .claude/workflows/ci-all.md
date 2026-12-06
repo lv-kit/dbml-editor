@@ -14,7 +14,7 @@ pnpm run check          # wrangler types + svelte-kit sync + svelte-check（型�
 pnpm run lint           # prettier --check + oxlint
 pnpm run test:unit --run
 # UI を変更した場合のみ:
-pnpm run test:e2e       # Playwright（日本語フォント確認・スクショ）
+pnpm run test:e2e       # e2e-dev
 ```
 
 ## dbml-studio/ の手順
