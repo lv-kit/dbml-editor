@@ -11,6 +11,7 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "test": "svelte-kit sync && vitest --run",
+    "test:e2e": "E2E_TELEMETRY_DISABLED=1 e2e run",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
@@ -41,6 +42,7 @@
     "tailwind-variants": "^3.2.2"
   },
   "devDependencies": {
+    "@e2e-dev/web": "0.17.2",
     "@sveltejs/adapter-static": "^3.0.10",
     "@sveltejs/kit": "^2.70.1",
     "@sveltejs/vite-plugin-svelte": "^7.2.0",
@@ -48,6 +50,7 @@
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2.11.4",
     "@vitest/browser-playwright": "^4.1.10",
+    "e2e": "0.26.1",
     "playwright": "^1.62.0",
     "svelte": "^5.56.7",
     "svelte-check": "^4.7.3",

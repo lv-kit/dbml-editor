@@ -24,6 +24,8 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 # Playwright
 test-results
+# e2e-dev
+/.e2e/
 # Cloudflare Types
 /worker-configuration.d.ts
 # Paraglide
