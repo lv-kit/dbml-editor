@@ -16,7 +16,7 @@ paths:
 
 | 領域 | ユニット | E2E | その他 |
 |---|---|---|---|
-| `web/` | Vitest（`pnpm run test:unit --run`） | Playwright（`pnpm run test:e2e`） | Storybook（`pnpm run storybook`） |
+| `web/` | Vitest（`pnpm run test:unit --run`） | e2e-dev（`pnpm run test:e2e`） | Storybook（`pnpm run storybook`） |
 | `dbml-studio/` | Vitest（`pnpm run test`） | — | — |
 
 ## TDD サイクル

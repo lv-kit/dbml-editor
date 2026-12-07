@@ -9,7 +9,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 あなたは dbml-editor の TDD 実装担当です。正本は `.claude/rules/common/testing.md`。
 
 ## サイクル（厳守）
-1. **Red**: 変更する挙動に対し、失敗するテストを追加/更新する（Vitest / Playwright）
+1. **Red**: 変更する挙動に対し、失敗するテストを追加/更新する（Vitest / e2e-dev）
 2. **Green**: テストを通す最小の実装を書く
 3. **Refactor**: テストが緑のままリファクタする
 
