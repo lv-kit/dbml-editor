@@ -91,7 +91,7 @@ describe('/projects/[id] page', () => {
 		await expect.element(page.getByText('Renamed Project')).toBeVisible();
 		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
 		await expect
-			.element(page.getByText('新しいDBMLスキーマを作成してください').first())
+			.element(page.getByText('新しいDBMLスキーマを作成してください', { exact: false }).first())
 			.toBeVisible();
 		await expect.element(page.getByText(/from_server/).first()).not.toBeInTheDocument();
 	});
@@ -118,7 +118,7 @@ describe('/projects/[id] page', () => {
 		await expect.element(saveStatus()).toHaveAttribute('data-state', 'saved');
 		await expect.element(page.getByText(/Table second/).first()).toBeVisible();
 		await expect
-			.element(page.getByText('新しいDBMLスキーマを作成してください').first())
+			.element(page.getByText('新しいDBMLスキーマを作成してください', { exact: false }).first())
 			.not.toBeInTheDocument();
 	});
 
@@ -224,7 +224,7 @@ describe('/projects/[id] page', () => {
 
 		await expect
 			.element(page.getByRole('alert'))
-			.toHaveTextContent('保存に失敗しました: 認証が必要です');
+			.toMatchTextContent('保存に失敗しました: 認証が必要です');
 		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
 		const headers = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers);
 		expect(headers.get('accept')).toBe('application/json');

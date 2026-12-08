@@ -71,8 +71,10 @@
 				このメールアドレスは組織メンバーとして登録されています。既存メンバーを引き継ぐには、
 				<a
 					class="rounded-sm font-semibold underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-					href="/login?returnTo=/signup">登録メール宛てのログインリンク</a
+					href="/login?returnTo=/signup"
 				>
+					登録メール宛てのログインリンク
+				</a>
 				を使ってください。
 			</AlertDescription>
 		</Alert>
@@ -95,9 +97,9 @@
 						aria-hidden="true"
 					/>
 				</span>
-				<span class="mt-1 text-sm text-muted-foreground"
-					>個人でDBMLエディタをご利用いただけます</span
-				>
+				<span class="mt-1 text-sm text-muted-foreground">
+					個人でDBMLエディタをご利用いただけます
+				</span>
 			</button>
 
 			<button
@@ -117,9 +119,9 @@
 						aria-hidden="true"
 					/>
 				</span>
-				<span class="mt-1 text-sm text-muted-foreground"
-					>組織でDBMLエディタをご利用いただけます</span
-				>
+				<span class="mt-1 text-sm text-muted-foreground">
+					組織でDBMLエディタをご利用いただけます
+				</span>
 			</button>
 		</div>
 	{/if}

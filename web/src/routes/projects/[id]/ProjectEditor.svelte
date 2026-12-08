@@ -215,9 +215,9 @@
 							<FilePlus2 class="size-4.5" />
 						</span>
 						<span class="font-medium">新規作成</span>
-						<span class="mt-1 text-sm text-muted-foreground"
-							>テンプレートから新しいスキーマを作成</span
-						>
+						<span class="mt-1 text-sm text-muted-foreground">
+							テンプレートから新しいスキーマを作成
+						</span>
 					</button>
 
 					<button
@@ -231,9 +231,9 @@
 							<FolderOpen class="size-4.5" />
 						</span>
 						<span class="font-medium">ファイルを開く</span>
-						<span class="mt-1 text-sm text-muted-foreground"
-							>既存の DBML ファイルを読み込んで編集</span
-						>
+						<span class="mt-1 text-sm text-muted-foreground">
+							既存の DBML ファイルを読み込んで編集
+						</span>
 					</button>
 				</div>
 				<input
@@ -256,8 +256,9 @@
 				<a
 					href="/projects"
 					class="hidden shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:inline"
-					>プロジェクト</a
 				>
+					プロジェクト
+				</a>
 				<ChevronRight
 					class="hidden size-3.5 shrink-0 text-muted-foreground sm:block"
 					aria-hidden="true"
@@ -305,8 +306,9 @@
 					{isSaving ? '保存中…' : '保存'}
 					<kbd
 						class="hidden rounded border border-primary-foreground/25 px-1 font-sans text-[10px] leading-4 opacity-80 sm:inline"
-						>{shortcutLabel}</kbd
 					>
+						{shortcutLabel}
+					</kbd>
 				</Button>
 			</div>
 		</header>

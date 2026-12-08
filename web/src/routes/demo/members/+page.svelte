@@ -107,14 +107,16 @@
 								<button
 									type="button"
 									class="rounded-md bg-blue-600 px-6 py-2 text-sm text-white hover:bg-blue-700"
-									>追加</button
 								>
+									追加
+								</button>
 								<button
 									type="button"
 									onclick={() => (showAddForm = false)}
 									class="rounded-md border border-gray-300 px-6 py-2 text-sm text-gray-700 hover:bg-gray-50"
-									>キャンセル</button
 								>
+									キャンセル
+								</button>
 							</div>
 						</form>
 					</div>
@@ -171,8 +173,10 @@
 									{#if canRemoveMember(currentUserRole, member.role)}
 										<button
 											type="button"
-											class="rounded px-3 py-1 text-sm text-red-600 hover:bg-red-50">削除</button
+											class="rounded px-3 py-1 text-sm text-red-600 hover:bg-red-50"
 										>
+											削除
+										</button>
 									{/if}
 								</td>
 							{/if}

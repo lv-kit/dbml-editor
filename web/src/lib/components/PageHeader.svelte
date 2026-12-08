@@ -27,8 +27,9 @@
 							<a
 								href={crumb.href}
 								class="rounded transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-								>{crumb.label}</a
 							>
+								{crumb.label}
+							</a>
 							<ChevronRight class="size-3.5" aria-hidden="true" />
 						</li>
 					{/each}

@@ -33,8 +33,9 @@
 					class="block rounded-lg border border-border p-4 !no-underline transition-colors hover:bg-accent"
 				>
 					<span class="block font-medium text-foreground">{guide.title}</span>
-					<span class="mt-1 block text-sm leading-6 text-muted-foreground">{guide.description}</span
-					>
+					<span class="mt-1 block text-sm leading-6 text-muted-foreground">
+						{guide.description}
+					</span>
 				</a>
 			</li>
 		{/each}
