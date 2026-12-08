@@ -4,7 +4,7 @@
 
 ## 姿勢
 - 標準エフォート・Sonnet。単純編集は Haiku、横断/アーキ判断のみ Opus
-- 標準フロー: Understand → Plan → TDD → Review → CI → Commit → PR（`.claude/rules/common/development-workflow.md`）
+- 標準フロー: Understand → Plan → TDD → CI → Review loop → Handoff → Commit/PR（`.claude/rules/common/development-workflow.md`）
 
 ## よく使う
 - `/plan` `/tdd` `/ci-all` `/code-review` `/pr`

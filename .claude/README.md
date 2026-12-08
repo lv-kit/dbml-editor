@@ -15,7 +15,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 | `rules/common/` | 横断規約の正本 | 11 |
 | `rules/svelte/` `rules/typescript/` | スタック別規約 | 2 |
 | `hooks/` | ガードレール（PreToolUse/PostToolUse） | 9 |
-| `agents/` | subagent 定義（設計/レビューは Opus、実装/検査/公開は Sonnet 5 medium） | 13 |
+| `agents/` | subagent 定義（設計/レビューは Opus、実装/検査/公開は Sonnet 5 medium） | 14 |
 | `commands/` | スラッシュコマンド（薄いエントリ） | 13 |
 | `workflows/` | 各コマンドの詳細手順 | 6 |
 | `skills/` | 知識モジュール（description 自動ロード） | 25 |
