@@ -45,7 +45,7 @@ _gc_is_hookspath() {
 # 文字列をトークン化し、コマンド区切りごとの GIT_CALL_SEP 区切り文字列を _GC_SEGMENTS に入れる
 _gc_tokenize() {
   local s="$1" n=${#1} i=0 c next tok="" intok=0 redirect=0 hd_wait=0 hs_wait=0 heredocs="" hd_index="" rest body op j
-  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0
+  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 look
   local -a seg=()
   _GC_SEGMENTS=()
   _GC_STDIN=()
@@ -185,7 +185,16 @@ _gc_tokenize() {
         if [ "$c" = "|" ]; then
           prev=""
           if [ "$i" -gt 0 ]; then prev=${s:i-1:1}; fi
-          if [ "$next" != "|" ] && [ "$prev" != "|" ]; then pipe_pending=1; fi
+          if [ "$next" != "|" ] && [ "$prev" != "|" ]; then
+            pipe_pending=1
+            if [ "$pipe_opaque" -eq 1 ]; then pipe_pending=2; fi
+          fi
+          pipe_opaque=0
+        elif [ "$c" = ")" ]; then
+          # ( ... ) や $( ... ) の直後が単独の | なら、パイプ前段の中身は再現できない
+          look=$((i + 1))
+          while [ "${s:look:1}" = " " ] || [ "${s:look:1}" = $'\t' ]; do look=$((look + 1)); done
+          if [ "${s:look:1}" = "|" ] && [ "${s:look+1:1}" != "|" ]; then pipe_opaque=1; fi
         fi
         i=$((i + 1))
         ;;
@@ -264,7 +273,11 @@ _gc_command_start() {
       command | builtin | exec | nohup | setsid)
         k=$((k + 1))
         while [ "$k" -lt "$nt" ]; do
-          case "${toks[k]}" in -?* | --) k=$((k + 1)) ;; *) break ;; esac
+          case "${toks[k]}" in
+            -a) if [ "$t" = exec ]; then k=$((k + 2)); else k=$((k + 1)); fi ;;
+            -?* | --) k=$((k + 1)) ;;
+            *) break ;;
+          esac
         done
         continue ;;
       '{' | '}' | '!' | if | then | else | elif | fi | while | until | do | done)
@@ -293,11 +306,14 @@ _gc_skip_wrapper_options() { # <ラッパー名>
     stdbuf) value_short=" -i -o -e "; value_long=" --input --output --error " ;;
     ionice) value_short=" -c -n -p -P -u "; value_long=" --class --classdata --pid --pgid --uid " ;;
   esac
+  local i ch flags
   while [ "$k" -lt "$nt" ]; do
     t=${toks[k]}
     if [ "$wrapper" = env ] && [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then _gc_note_assignment "$t"; k=$((k + 1)); continue; fi
     case "$t" in
       --) k=$((k + 1)); break ;;
+      --split-string=*) _gc_collect "${t#*=}" $((depth + 1)) "$cwd"; k=$((k + 1)) ;;
+      --split-string) _gc_collect "${toks[k+1]-}" $((depth + 1)) "$cwd"; k=$((k + 2)) ;;
       --*=*) k=$((k + 1)) ;;
       --*)
         case "$value_long" in
@@ -305,10 +321,21 @@ _gc_skip_wrapper_options() { # <ラッパー名>
           *) k=$((k + 1)) ;;
         esac ;;
       -?*)
-        case "$value_short" in
-          *" $t "*) k=$((k + 2)) ;;
-          *) k=$((k + 1)) ;;
-        esac ;;
+        # 短いオプションの結合(-Eu など)。値を取る文字が末尾ならその値は次のトークン、途中なら残りが値(-uroot)
+        flags=${t#-}
+        k=$((k + 1))
+        for ((i = 0; i < ${#flags}; i++)); do
+          ch=${flags:i:1}
+          case "$value_short" in
+            *" -$ch "*)
+              if [ "$wrapper" = env ] && [ "$ch" = S ]; then
+                if [ "$i" -eq $((${#flags} - 1)) ]; then _gc_collect "${toks[k]-}" $((depth + 1)) "$cwd"; k=$((k + 1)); else _gc_collect "${flags:i+1}" $((depth + 1)) "$cwd"; fi
+              elif [ "$i" -eq $((${#flags} - 1)) ]; then
+                k=$((k + 1))
+              fi
+              break ;;
+          esac
+        done ;;
       *) break ;;
     esac
   done
@@ -322,6 +349,8 @@ _gc_skip_wrapper_options() { # <ラッパー名>
 # 引数なしの cat は入力をそのまま後段へ流すので、_GC_PIPE_CONTINUE=1 にして、さらに前段をさかのぼらせる。
 _GC_PIPE_TEXT=""
 _GC_PIPE_CONTINUE=0
+# -c の文字列が、受け取った標準入力を使いうる形(シェル・source・eval・cat・read・/dev/stdin・{}・. など)かを判定する正規表現
+_GC_STDIN_USE_RE='(bash|sh|zsh|dash|ksh|source|eval|exec|cat|read)|/dev/(stdin|fd)|/proc/|[{][}]|(^|[[:space:]])[.][[:space:]]|[$][@*]'
 _gc_pipe_source_text() { # <セグメント番号> (呼び出し元の segs / stdins を参照する)
   local idx="$1" first_token j text="" out nt
   local -a toks=()
@@ -334,7 +363,13 @@ _gc_pipe_source_text() { # <セグメント番号> (呼び出し元の segs / st
   case "${first_token##*/}" in
     echo)
       while [[ "${toks[j]-}" =~ ^-[neE]+$ ]]; do j=$((j + 1)); done
-      while [ "$j" -lt "$nt" ]; do text="$text ${toks[j]}"; j=$((j + 1)); done
+      while [ "$j" -lt "$nt" ]; do
+        case "${toks[j]}" in
+          *'$('* | *'`'*) GIT_PARSE_ABORT=1; return 0 ;;
+        esac
+        text="$text ${toks[j]}"
+        j=$((j + 1))
+      done
       if printf -v out '%b' "$text" 2>/dev/null; then text=$out; fi
       ;;
     cat)
@@ -407,29 +442,38 @@ _gc_collect() {
         fi
         ;;
       bash | sh | zsh | dash | ksh)
-        # スクリプトを標準入力から読むのは、-c も script ファイルも無いとき
-        shell_reads_stdin=1
+        # シェルが呼ばれたら、引数に関わらず、here-string / heredoc / パイプで渡された内容を検査する
+        # (bash /dev/stdin、bash -s arg、bash --rcfile F など、スクリプトを標準入力から読む形は多く、引数からは判定しきれない)。
+        # ただし -c の文字列がシェル・source・eval・cat・/dev/stdin・{} などを使わないときは、標準入力を引き継がないので検査しない
+        shell_has_c=0
+        shell_c_script=""
         j=$((k + 1))
         while [ "$j" -lt "$nt" ]; do
           a=${toks[j]}
           if [[ "$a" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
-            shell_reads_stdin=0
-            if [ $((j + 1)) -lt "$nt" ]; then _gc_collect "${toks[j+1]}" $((depth + 1)) "$cwd"; fi
+            shell_has_c=1
+            if [ $((j + 1)) -lt "$nt" ]; then
+              shell_c_script=${toks[j+1]}
+              _gc_collect "$shell_c_script" $((depth + 1)) "$cwd"
+            fi
             break
           fi
           case "$a" in
-            -o | +o | -O | +O) j=$((j + 2)); continue ;;
-            -*) ;;
-            *) shell_reads_stdin=0; break ;;
+            -o | +o | -O | +O | --rcfile | --init-file) j=$((j + 2)); continue ;;
           esac
           j=$((j + 1))
         done
+        shell_reads_stdin=1
+        if [ "$shell_has_c" -eq 1 ] && [ -n "$shell_c_script" ] && ! [[ "$shell_c_script" =~ $_GC_STDIN_USE_RE ]]; then
+          shell_reads_stdin=0
+        fi
         if [ "$shell_reads_stdin" -eq 1 ]; then
-          # here-string / heredoc で渡された本文はシェルが実行する
           if [ -n "$stdin_text" ]; then _gc_collect "$stdin_text" $((depth + 1)) "$cwd"; fi
           # パイプで渡された前段の内容(echo "..." | bash など)。再現できない前段は検査できないものとして止める
           piped_idx=$cur_no
-          while [ "${pipeds[piped_idx]-0}" = 1 ] && [ "$piped_idx" -gt 0 ] && [ "$GIT_PARSE_ABORT" -eq 0 ]; do
+          while [ "${pipeds[piped_idx]-0}" != 0 ] && [ "$piped_idx" -gt 0 ] && [ "$GIT_PARSE_ABORT" -eq 0 ]; do
+            # 前段が ( ... ) のサブシェルのときは、中身を再現できない
+            if [ "${pipeds[piped_idx]}" = 2 ]; then GIT_PARSE_ABORT=1; break; fi
             piped_idx=$((piped_idx - 1))
             _gc_pipe_source_text "$piped_idx"
             if [ "$GIT_PARSE_ABORT" -eq 1 ]; then break; fi
@@ -477,7 +521,7 @@ _gc_collect() {
             case "${toks[m]}" in
               --get | --get-all | --get-regexp | --list | -l | --unset | --unset-all) cfg_read=1 ;;
               # 値を取るオプションの値は、位置引数(サブコマンド・キー)と数えない
-              -f | --file | --blob | --type | --default | --comment | --fixed-value) m=$((m + 1)) ;;
+              -f | --file | --blob | --type | --default | --comment) m=$((m + 1)) ;;
               -*) ;;
               *)
                 # git 2.46 以降のサブコマンド(get / list / unset など)は、config 直後の最初の位置引数のときだけ読み取り

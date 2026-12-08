@@ -118,6 +118,18 @@ check $H 2 $'printf \'cat <<-EOF\\n\\tx\\n\\tEOF\\ngit commit -n -m x\\n\' | bas
 check $H 2 'command -p git commit --no-verify -m x'
 check $H 2 'sudo -E -u root git commit -n -m x'
 
+# git config --fixed-value は真偽フラグ(値を取らない)
+check $H 2 'git config --fixed-value core.hooksPath /dev/null x && git commit -m x'
+
+# シェルが標準入力・パイプから読む形
+check $H 2 $'echo \'git commit --no-verify -m x\' | bash /dev/stdin'
+check $H 2 $'echo \'git commit --no-verify -m x\' | bash -s arg'
+check $H 2 $'bash --rcfile /dev/null <<< \'git commit -n -m x\''
+check $H 2 $'echo \'git commit --no-verify -m x\' | bash -c bash'
+check $H 2 $'(echo \'git commit -n -m x\'; echo hi) | bash'
+check $H 2 'sudo -Eu root git commit -n -m x'
+check $H 2 $'env -S \'git commit --no-verify -m x\''
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'
