@@ -125,6 +125,26 @@ check $H 2 $'for i in 1; do echo \'git push -f origin main\'; done | bash'
 check $H 2 $'if true; then echo \'git push -f origin main\'; fi | bash'
 check $H 0 $'{ echo hi; } | bash'
 
+# 幅が 3 桁以下でも、展開結果を切り詰めて後ろのコマンドを見失わない・回数分の処理で止まらない
+FMT21=$(for _ in $(seq 21); do printf '%%999s'; done)
+check_within $H 2 "printf '${FMT21}\\ngit push -f origin main' | bash" 3
+REPEAT60=""
+for _ in $(seq 60); do REPEAT60="${REPEAT60}printf '${FMT21}' x | bash; "; done
+check_within $H 2 "${REPEAT60}git push -f origin main" 8
+ARGS201=$(for _ in $(seq 200); do printf ' true'; done)
+check $H 2 "printf '%s\\n'${ARGS201} 'git push -f origin main' | bash"
+
+# 同種グループの入れ子
+check $H 2 $'for i in 1; do echo \'git push -f origin main\'; for j in 1; do :; done; done | bash'
+check $H 2 $'{ echo \'git push -f origin main\'; { :; }; } | bash'
+check $H 2 $'if true; then echo \'git push -f origin main\'; if true; then :; fi; fi | bash'
+
+# 前段ラッパーの値付きオプション
+check $H 2 $'nice -n 5 printf \'git push -f origin main\' | bash'
+check $H 2 $'env -u FOO printf \'git push -f origin main\' | bash'
+check $H 2 $'sudo -u root printf \'git push -f origin main\' | bash'
+check $H 2 $'timeout 5 printf \'git push -f origin main\' | bash'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'

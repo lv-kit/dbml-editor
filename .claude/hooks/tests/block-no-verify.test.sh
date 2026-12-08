@@ -95,6 +95,13 @@ check_within $H 2 $'printf \'%50000d\' 1 | bash; git commit -n -m x' 3
 check_within $H 2 $'printf \'%*s\\ngit commit -n -m x\\n\' 0x8000000 y | bash' 3
 check_within $H 2 $'printf \'%*s\\ngit commit --no-verify -m x\\n\' +9999999 y | bash' 3
 
+# git config の値の位置にある get / list / unset は書き込み
+check $H 2 'git config core.hooksPath get && git commit -m x'
+check $H 2 'git config core.hooksPath list && git commit -m x'
+check $H 2 'git config core.hooksPath unset && git commit -m x'
+check $H 2 'git config set core.hooksPath /dev/null && git commit -m x'
+check $H 0 'git config get core.hooksPath && git commit -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

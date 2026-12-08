@@ -65,9 +65,15 @@ read_pathspec_file() { # <作業ディレクトリ> <ファイル> <nul 0|1>
 
 # 行区切りの pathspec ファイルでは、特殊文字を含むパスが "..." で引用される
 unquote_pathspec() { # <エントリ>
-  local entry="$1"
+  local entry="$1" out
   case "$entry" in
-    \"*\") entry=${entry#\"}; entry=${entry%\"} ;;
+    \"*\")
+      entry=${entry#\"}
+      entry=${entry%\"}
+      # git の C スタイルのエスケープ(\303\251 など)を戻す。% は書式として解釈させない
+      entry=${entry//%/%%}
+      if printf -v out -- "$entry" 2>/dev/null; then entry=$out; fi
+      ;;
   esac
   printf '%s' "$entry"
 }
@@ -103,7 +109,7 @@ collect_files() { # <作業ディレクトリ> <all 0|1> <pathspec...> : 結果�
 # (PreToolUse はコマンド全体の実行前に 1 回だけ動くため、add 済みのインデックスはまだ存在しない)
 collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
   local dir=${GIT_FIELDS[0]} nfields=${#GIT_FIELDS[@]} idx=2 arg flags i ch entry
-  local all=0 tracked_only=0 dry_run=0 force=0 after_dashes=0 top pathspec_file="" pathspec_nul=0
+  local all=0 tracked_only=0 dry_run=0 force=0 after_dashes=0 top pathspec_file="" pathspec_file_given=0 pathspec_nul=0
   local -a paths=()
   while [ "$idx" -lt "$nfields" ]; do
     arg=${GIT_FIELDS[idx]}
@@ -116,8 +122,8 @@ collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
       --dry-run) dry_run=1 ;;
       --force) force=1 ;;
       --pathspec-file-nul) pathspec_nul=1 ;;
-      --pathspec-from-file=*) pathspec_file=${arg#*=} ;;
-      --pathspec-from-file) pathspec_file=${GIT_FIELDS[idx]-}; idx=$((idx + 1)) ;;
+      --pathspec-from-file=*) pathspec_file=${arg#*=}; pathspec_file_given=1 ;;
+      --pathspec-from-file) pathspec_file=${GIT_FIELDS[idx]-}; pathspec_file_given=1; idx=$((idx + 1)) ;;
       --chmod) idx=$((idx + 1)) ;;
       --*) ;;
       -?*)
@@ -136,7 +142,7 @@ collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
     esac
   done
   [ "$dry_run" -eq 0 ] || return 0
-  if [ -n "$pathspec_file" ]; then
+  if [ "$pathspec_file_given" -eq 1 ]; then
     pathspec_file_entries=()
     read_pathspec_file "$dir" "$pathspec_file" "$pathspec_nul" || all=1
     for entry in ${pathspec_file_entries[@]+"${pathspec_file_entries[@]}"}; do paths+=("$entry"); done
@@ -188,6 +194,7 @@ for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
   all=0
   after_dashes=0
   pathspec_file=""
+  pathspec_file_given=0
   pathspec_nul=0
   pathspecs=()
   idx=2
@@ -199,8 +206,8 @@ for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
       --) after_dashes=1 ;;
       --all) all=1 ;;
       --pathspec-file-nul) pathspec_nul=1 ;;
-      --pathspec-from-file=*) pathspec_file=${arg#*=} ;;
-      --pathspec-from-file) pathspec_file=${GIT_FIELDS[idx]-}; idx=$((idx + 1)) ;;
+      --pathspec-from-file=*) pathspec_file=${arg#*=}; pathspec_file_given=1 ;;
+      --pathspec-from-file) pathspec_file=${GIT_FIELDS[idx]-}; pathspec_file_given=1; idx=$((idx + 1)) ;;
       --*)
         if [[ "$arg" != *=* ]] && takes_value "$arg"; then idx=$((idx + 1)); fi
         ;;
@@ -219,7 +226,7 @@ for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
     esac
   done
 
-  if [ -n "$pathspec_file" ]; then
+  if [ "$pathspec_file_given" -eq 1 ]; then
     pathspec_file_entries=()
     read_pathspec_file "$dir" "$pathspec_file" "$pathspec_nul" || all=1
     for entry in ${pathspec_file_entries[@]+"${pathspec_file_entries[@]}"}; do pathspecs+=("$entry"); done

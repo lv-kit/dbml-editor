@@ -162,6 +162,20 @@ printf '"web/a.ts"\n' >"$WORK/quoted.txt"
 FAKE_PNPM_RC=1 check $H 2 "git commit --pathspec-from-file=$WORK/quoted.txt -m x"
 FAKE_PNPM_RC=1 check $H 2 "git commit --pathspec-from-file=$WORK/not-exist.txt -m x"
 
+# 12c. C スタイルのエスケープ付きエントリ、プロセス置換、値が空の --pathspec-from-file
+reset_repo
+printf 'x\n' >"$REPO/web/$(printf '\303\251').ts"
+git -C "$REPO" add -A; git -C "$REPO" commit -q -m "add e-acute"
+echo y >>"$REPO/web/$(printf '\303\251').ts"
+printf '"web/\\303\\251.ts"\n' >"$WORK/escaped.txt"
+: >"$PNPM_LOG"
+FAKE_PNPM_RC=1 check $H 2 "git commit --pathspec-from-file=$WORK/escaped.txt -m x"
+expect_called "$(printf '\303\251').ts" "エスケープされたパスが復元されて prettier に渡る"
+reset_repo
+echo x >>"$REPO/web/a.ts"
+FAKE_PNPM_RC=1 check $H 2 'git commit --pathspec-from-file=<(echo web/a.ts) -m x'
+FAKE_PNPM_RC=1 check $H 2 'git commit --pathspec-from-file= -m x'
+
 # 13. git add だけ(commit なし)では検査も取得失敗のブロックもしない
 reset_repo
 FAKE_PNPM_RC=1 check $H 0 'git add /etc/passwd'
