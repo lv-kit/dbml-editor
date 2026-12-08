@@ -136,3 +136,10 @@ push・PR・merge の承認ルールの正本は `.claude/rules/common/git-workf
 - high（Critical を含む）の指摘は、同じ PR で対応する。
 - medium と low の指摘は、対応が小規模なら同じ PR に含める。中規模以上なら issue にする。
 - 他のルールの指摘分類と食い違う場合は、この項目を優先する。
+
+## 共通ルール
+
+次のファイルを作業前に読む（Claude Code は `.claude/rules/` から自動で読み込む）。手順がこの AGENTS.md と食い違うときは AGENTS.md を優先する。ただし `core-rules.md` の最優先ルール・外部アクションの境界・DB破損防止はそのまま適用する（push・PR・merge の承認は AGENTS.md と `.claude/rules/common/git-workflow.md` が正本で、人間の承認が必要）。
+
+- `.claude/rules/core-rules.md`
+- `.claude/rules/spec-md.md`

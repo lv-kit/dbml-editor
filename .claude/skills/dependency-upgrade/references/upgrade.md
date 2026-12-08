@@ -28,13 +28,15 @@
 
 **先回りして周辺を上げない。** 対象だけを上げ、依存解決が壊れてから範囲を広げる。
 
-| 系統 | 上げる | 現状を見る |
-|---|---|---|
-| Python | `uv lock --upgrade-package <pkg>` / `pip install -U <pkg>` | `uv tree` / `pip list --outdated` |
-| TypeScript / JavaScript | `npm install <pkg>@<ver>` / `pnpm up <pkg>` | `npm outdated` |
-| PHP | `composer require <pkg>:^<ver>` / `composer update <pkg>` | `composer outdated` |
-| Dart / Flutter | `flutter pub upgrade --major-versions <pkg>` | `flutter pub outdated` |
-| Rust | `cargo update -p <pkg>` | `cargo outdated`（要 cargo-outdated） |
+| 系統 | 範囲内で上げる（メジャー跨ぎなし。Q2-A） | メジャーを跨いで上げる（Q1-C / Q2-B） | 現状を見る |
+|---|---|---|---|
+| Python | `uv lock --upgrade-package <pkg>` / `pip install -U "<pkg><次のメジャー"` | `uv add "<pkg>==<ver>"` / `pip install -U <pkg>` | `uv tree` / `pip list --outdated` |
+| TypeScript / JavaScript | `npm update <pkg>` / `pnpm up <pkg>` | `npm install <pkg>@<ver>` / `pnpm up <pkg> --latest` | `npm outdated` |
+| PHP | `composer update <pkg>` | `composer require <pkg>:^<ver>` | `composer outdated` |
+| Dart / Flutter | `flutter pub upgrade <pkg>` | `flutter pub upgrade --major-versions <pkg>` | `flutter pub outdated` |
+| Rust | `cargo update -p <pkg>` | `Cargo.toml` のバージョン要件を編集してから `cargo update -p <pkg>` | `cargo outdated`（要 cargo-outdated） |
+
+メジャーを跨ぐコマンドは、Q2 で「跨ぐ」と確定した対象にだけ使う。
 
 パッケージマネージャの種類はリポジトリの lock ファイルで判断する（`uv.lock` / `package-lock.json` / `pnpm-lock.yaml` / `composer.lock` / `pubspec.lock` / `Cargo.lock`）。**lock ファイルの種類を変えない。**
 

@@ -142,13 +142,14 @@ CLI looks for `auth.ts` in: `./`, `./lib`, `./utils`, or under `./src`. Use `--c
 
 ## Plugins
 
-**Import from dedicated paths for tree-shaking:**
+**Core plugins are imported from `better-auth/plugins`:**
 ```
-import { twoFactor } from "better-auth/plugins/two-factor"
+import { twoFactor } from "better-auth/plugins"
 ```
-NOT `from "better-auth/plugins"`.
 
-**Popular plugins:** `twoFactor`, `organization`, `passkey`, `magicLink`, `emailOtp`, `username`, `phoneNumber`, `admin`, `apiKey`, `bearer`, `jwt`, `multiSession`, `sso`, `oauthProvider`, `oidcProvider`, `openAPI`, `genericOAuth`.
+**Plugins in separate packages:** `passkey` (`@better-auth/passkey`), `sso` (`@better-auth/sso`), `apiKey` (`@better-auth/api-key`), `oauthProvider` (`@better-auth/oauth-provider`). `oidcProvider` was removed in 1.7; use `oauthProvider`.
+
+**Popular plugins:** `twoFactor`, `organization`, `passkey`, `magicLink`, `emailOtp`, `username`, `phoneNumber`, `admin`, `apiKey`, `bearer`, `jwt`, `multiSession`, `sso`, `oauthProvider`, `openAPI`, `genericOAuth`.
 
 Client plugins go in `createAuthClient({ plugins: [...] })`.
 
