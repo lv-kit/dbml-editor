@@ -33,9 +33,12 @@ export interface ParsedDiagram {
 
 export type TablePositions = Record<string, { x: number; y: number }>;
 
-/** Identifies a table across schemas; used as the key of `TablePositions`. */
+/**
+ * Identifies a table across schemas; used as the key of `TablePositions`. Quoted names may contain
+ * dots, so the parts are not joined with a separator that could also appear inside them.
+ */
 export function tableKey(schema: string, name: string): string {
-	return `${schema}.${name}`;
+	return JSON.stringify([schema, name]);
 }
 
 const COLORS = [

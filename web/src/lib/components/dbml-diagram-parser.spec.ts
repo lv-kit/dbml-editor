@@ -42,7 +42,11 @@ describe('parseDbmlDiagram', () => {
 
 describe('tableKey', () => {
 	it('joins the schema and the table name', () => {
-		expect(tableKey('auth', 'users')).toBe('auth.users');
+		expect(tableKey('auth', 'users')).not.toBe(tableKey('auth', 'orders'));
+	});
+
+	it('does not confuse a dotted schema with a dotted table name', () => {
+		expect(tableKey('a.b', 'c')).not.toBe(tableKey('a', 'b.c'));
 	});
 });
 
@@ -69,9 +73,9 @@ Ref: b.posts.user_id > b.users.id
 
 		expect(parsed.error).toBeNull();
 		expect(parsed.tables.map((table) => tableKey(table.schema, table.name))).toEqual([
-			'a.users',
-			'b.users',
-			'b.posts'
+			tableKey('a', 'users'),
+			tableKey('b', 'users'),
+			tableKey('b', 'posts')
 		]);
 		expect(parsed.refs).toHaveLength(1);
 		expect(parsed.refs[0]).toMatchObject({
@@ -83,7 +87,9 @@ Ref: b.posts.user_id > b.users.id
 	});
 
 	it('applies a custom position only to the table with the matching schema', () => {
-		const parsed = parseDbmlDiagram(SAME_NAME_DBML, { 'b.users': { x: 500, y: 400 } });
+		const parsed = parseDbmlDiagram(SAME_NAME_DBML, {
+			[tableKey('b', 'users')]: { x: 500, y: 400 }
+		});
 
 		const [firstUsers, secondUsers] = parsed.tables;
 		expect(firstUsers).toMatchObject({ schema: 'a', x: 20, y: 20 });
@@ -91,7 +97,9 @@ Ref: b.posts.user_id > b.users.id
 	});
 
 	it('keys tables without a schema under the default schema', () => {
-		const parsed = parseDbmlDiagram(VALID_DBML, { 'public.users': { x: 300, y: 200 } });
+		const parsed = parseDbmlDiagram(VALID_DBML, {
+			[tableKey('public', 'users')]: { x: 300, y: 200 }
+		});
 
 		expect(parsed.tables[0]).toMatchObject({ schema: 'public', x: 300, y: 200 });
 	});

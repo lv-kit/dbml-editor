@@ -78,8 +78,8 @@
 	}
 
 	// Tables in the default schema keep their bare name so labels stay short.
-	function tableLabel(table: DiagramTable): string {
-		return table.schema === DEFAULT_SCHEMA_NAME ? table.name : tableKey(table.schema, table.name);
+	function tableLabel(schema: string, name: string): string {
+		return schema === DEFAULT_SCHEMA_NAME ? name : `${schema}.${name}`;
 	}
 
 	function getFieldY(table: DiagramTable, fieldName: string): number {
@@ -176,7 +176,7 @@
 	let selectedLabel = $derived.by(() => {
 		if (selection?.type !== 'table') return '';
 		const table = getTableById(selection.tableId);
-		return table ? tableLabel(table) : '';
+		return table ? tableLabel(table.schema, table.name) : '';
 	});
 
 	// Highlight field under cursor during connection
@@ -671,7 +671,7 @@
 			<!-- Relationship lines -->
 			{#each parsed.refs as ref}
 				{@const path = computeRefPath(ref)}
-				{@const refId = `${tableKey(ref.fromSchema, ref.fromTable)}.${ref.fromField}-${tableKey(ref.toSchema, ref.toTable)}.${ref.toField}`}
+				{@const refId = `${tableLabel(ref.fromSchema, ref.fromTable)}.${ref.fromField}-${tableLabel(ref.toSchema, ref.toTable)}.${ref.toField}`}
 				{@const isSelected =
 					selection?.type === 'ref' &&
 					selection.ref.fromSchema === ref.fromSchema &&
@@ -721,7 +721,7 @@
 			<!-- Tables -->
 			{#each parsed.tables as table, tableIndex}
 				{@const tableId = tableKey(table.schema, table.name)}
-				{@const label = tableLabel(table)}
+				{@const label = tableLabel(table.schema, table.name)}
 				{@const isTableSelected = selection?.type === 'table' && selection.tableId === tableId}
 				<g>
 					<!-- Shadow -->
