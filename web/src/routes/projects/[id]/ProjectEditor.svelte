@@ -108,6 +108,9 @@
 			hasStarted = true;
 		} catch (error) {
 			openError = describeFailure('ファイルを読み込めませんでした', error);
+		} finally {
+			// Without this, choosing the same file again fires no change event and a retry is ignored.
+			input.value = '';
 		}
 	}
 
@@ -126,6 +129,7 @@
 	}
 
 	function startNew() {
+		openError = null;
 		content = `// ${project.name}\n// 新しいDBMLスキーマを作成してください\n\nTable example {\n  id integer [primary key]\n  name varchar\n  created_at timestamp\n}\n`;
 		savedContent = project.dbmlContent;
 		hasStarted = true;

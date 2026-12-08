@@ -370,6 +370,19 @@ describe('/projects/[id] page', () => {
 			await expect.element(page.getByRole('button', { name: /新規作成/ })).toBeVisible();
 		});
 
+		it('clears the open error once a new schema is started', async () => {
+			vi.mocked(isFileSystemAccessSupported).mockReturnValue(true);
+			vi.mocked(openDbmlFile).mockRejectedValue(new Error('permission denied'));
+			await renderProjectPage(createProject({ id: 1, dbmlContent: '' }));
+			await page.getByRole('button', { name: /ファイルを開く/ }).click();
+			await expect.element(page.getByRole('alert')).toBeVisible();
+
+			await page.getByRole('button', { name: /新規作成/ }).click();
+
+			await expect.element(saveStatus()).toBeVisible();
+			await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+		});
+
 		it('stays silent when the user cancels the file picker', async () => {
 			vi.mocked(isFileSystemAccessSupported).mockReturnValue(true);
 			vi.mocked(openDbmlFile).mockRejectedValue(new DOMException('cancelled', 'AbortError'));
@@ -396,6 +409,8 @@ describe('/projects/[id] page', () => {
 			await expect
 				.element(page.getByRole('alert'))
 				.toHaveTextContent('ファイルを読み込めませんでした: read failed');
+			// Clearing the value lets the user pick the same file again and fire another change event.
+			expect(input?.value).toBe('');
 		});
 	});
 });
