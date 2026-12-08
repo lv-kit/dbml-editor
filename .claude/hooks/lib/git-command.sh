@@ -181,6 +181,36 @@ _gc_tokenize() {
         fi
         i=$((i + 1))
         ;;
+      '$')
+        if [ "$next" = "'" ]; then
+          # ANSI-C クォート $'...': 主要なエスケープを展開する
+          intok=1
+          i=$((i + 2))
+          while [ "$i" -lt "$n" ]; do
+            c=${s:i:1}
+            if [ "$c" = "'" ]; then break; fi
+            if [ "$c" = "\\" ]; then
+              next=${s:i+1:1}
+              case "$next" in
+                n) tok+=$'\n'; i=$((i + 2)) ;;
+                t) tok+=$'\t'; i=$((i + 2)) ;;
+                r) tok+=$'\r'; i=$((i + 2)) ;;
+                x) body=${s:i+2:2}; printf -v op '%b' "\\x$body"; tok+="$op"; i=$((i + 4)) ;;
+                [0-7]) body=${s:i+1:3}; printf -v op '%b' "\\0$body"; tok+="$op"; i=$((i + 4)) ;;
+                *) tok+="$next"; i=$((i + 2)) ;;
+              esac
+              continue
+            fi
+            tok+="$c"
+            i=$((i + 1))
+          done
+          i=$((i + 1))
+        else
+          tok+="$c"
+          intok=1
+          i=$((i + 1))
+        fi
+        ;;
       *)
         tok+="$c"
         intok=1
@@ -280,6 +310,11 @@ _gc_collect() {
           piped_text=""
           j=1
           while [ "$j" -lt "${#ptoks[@]}" ]; do piped_text="$piped_text ${ptoks[j]}"; j=$((j + 1)); done
+          # printf / echo -e が行うエスケープ(\n など)と書式指定(%s)を、シェルに渡る内容に近づける
+          piped_text=${piped_text//\\n/$'\n'}
+          piped_text=${piped_text//\\t/$'\t'}
+          piped_text=${piped_text//%s/}
+          piped_text=${piped_text//%b/}
           _gc_collect "$piped_text" $((depth + 1)) "$cwd"
         fi
         j=$((k + 1))

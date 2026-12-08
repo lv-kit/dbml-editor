@@ -51,6 +51,16 @@ check $H 0 'cat <(echo hi)'
 check $H 0 $'cat <<EOF\ngit push --force origin main\nEOF'
 check $H 0 'cat <<< "git push --force origin main"'
 
+# パイプ入力・ANSI-C クォートの展開後の内容
+check $H 2 $'printf \'git push -f origin main\\n\' | bash'
+check $H 2 $'printf \'%s\\n\' \'git push -f origin main\' | bash'
+check $H 2 "bash <<< \$'git push -f origin main'"
+check $H 2 "git push \$'-f' origin main"
+check $H 2 "git push \$'--force' origin \$'main'"
+check $H 2 "bash -c \$'git push -f origin main'"
+check $H 0 $'printf \'%s\\n\' \'git status\' | bash'
+check $H 0 'echo hi | bash'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'

@@ -38,6 +38,12 @@ check $H 2 $'bash <<EOF\ngit commit -n -m x\nEOF'
 check $H 0 $'cat <<EOF\ngit commit --no-verify -m x\nEOF'
 check $H 0 'cat <(echo hi)'
 
+# パイプ入力・ANSI-C クォートの展開後の内容
+check $H 2 $'printf \'git commit --no-verify -m x\\n\' | sh'
+check $H 2 "git commit \$'--no-verify' -m x"
+check $H 2 "bash <<< \$'git commit -n -m x'"
+check $H 0 "git commit -m \$'fix -n handling'"
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

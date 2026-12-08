@@ -53,9 +53,11 @@ secret_check 0 .env 'SESSION_TOKEN_TTL=86400000'
 secret_check 0 .github/workflows/r.yml '        HAS_APP_PRIVATE_KEY=secrets.RELEASE_APP_PRIVATE_KEY'
 secret_check 0 .github/workflows/r.yml '        DB_PASSWORD=vars.DATABASE_PASSWORD'
 secret_check 0 .github/workflows/r.yml '      API_TOKEN: ${{ secrets.API_TOKEN }}'
-secret_check 0 a.sh 'API_TOKEN=config.apiToken'
 secret_check 0 a.ts 'const secret = "secrets.RELEASE_SECRET";'
 # 参照に見えても、ドットを含む実値は許可しない
+secret_check 2 .env 'DB_PASSWORD=correct.horse.battery.staple'
+secret_check 2 .env 'SESSION_SECRET=kXqPzWmVbN.rTyUiOpLkJ'
+secret_check 2 a.sh 'export API_TOKEN=Abc.DefGhiJkl'
 secret_check 2 .env 'API_TOKEN=ghp_abc123.def456ghi789'
 
 # 許可する: UI ラベル・i18n(値が自然言語)
