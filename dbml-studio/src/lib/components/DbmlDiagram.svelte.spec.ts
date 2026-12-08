@@ -1,7 +1,7 @@
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n.js';
 import DbmlDiagram from './DbmlDiagram.svelte';
 
 beforeEach(async () => {
@@ -90,11 +90,11 @@ describe('DbmlDiagram note tooltip', () => {
 		await user.hover(page.getByTestId('field-row-invites-invitee_email'));
 
 		await expect.element(page.getByTestId('note-tooltip')).toBeInTheDocument();
-		await expect.element(page.getByTestId('note-tooltip-field')).toHaveTextContent('invitee_email');
-		await expect.element(page.getByTestId('note-tooltip-type')).toHaveTextContent('varchar(255)');
+		await expect.element(page.getByTestId('note-tooltip-field')).toMatchTextContent('invitee_email');
+		await expect.element(page.getByTestId('note-tooltip-type')).toMatchTextContent('varchar(255)');
 		await expect
 			.element(page.getByTestId('note-tooltip-note-0'))
-			.toHaveTextContent('招待対象のメールアドレス');
+			.toMatchTextContent('招待対象のメールアドレス');
 	});
 
 	it('truncates long header text and wraps long notes across two lines', async () => {
@@ -109,16 +109,16 @@ describe('DbmlDiagram note tooltip', () => {
 
 		await expect
 			.element(page.getByTestId('note-tooltip-field'))
-			.toHaveTextContent('very_long_invitee_e…');
+			.toMatchTextContent('very_long_invitee_e…');
 		await expect
 			.element(page.getByTestId('note-tooltip-type'))
-			.toHaveTextContent('custom_really_l…');
+			.toMatchTextContent('custom_really_l…');
 		await expect
 			.element(page.getByTestId('note-tooltip-note-0'))
-			.toHaveTextContent('招待対象のメールアドレスをここに詳しく記載します。表');
+			.toMatchTextContent('招待対象のメールアドレスをここに詳しく記載します。表');
 		await expect
 			.element(page.getByTestId('note-tooltip-note-1'))
-			.toHaveTextContent('示が2行に収まりつつ最後は省略されることを確認しま…');
+			.toMatchTextContent('示が2行に収まりつつ最後は省略されることを確認しま…');
 	});
 });
 
@@ -161,7 +161,7 @@ describe('DbmlDiagram keyboard access', () => {
 		expect(onchange).not.toHaveBeenCalled();
 		await expect
 			.element(page.getByTestId('diagram-mutation-error'))
-			.toHaveTextContent(messages.ja.deleteFailed);
+			.toMatchTextContent(messages.ja.deleteFailed);
 		await expect
 			.element(page.getByText(`${messages.ja.selected}: first_table`))
 			.toBeInTheDocument();
@@ -328,7 +328,7 @@ describe('DbmlDiagram locale', () => {
 
 		await expect
 			.element(page.getByTestId('diagram-mutation-error'))
-			.toHaveTextContent(messages.en.deleteFailed);
+			.toMatchTextContent(messages.en.deleteFailed);
 	});
 
 	it('shows the localized empty state', async () => {

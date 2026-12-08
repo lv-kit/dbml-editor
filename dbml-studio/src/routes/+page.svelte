@@ -2,22 +2,22 @@
 	import { onMount, tick } from 'svelte';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import { ArrowLeft, Download, FilePlus2, FolderOpen, SaveAll, Settings, X } from '@lucide/svelte';
-	import DbmlCodeEditor from '$lib/components/DbmlCodeEditor.svelte';
-	import DbmlDiagram from '$lib/components/DbmlDiagram.svelte';
-	import EditorStatus from '$lib/components/EditorStatus.svelte';
-	import HelpTooltip from '$lib/components/HelpTooltip.svelte';
-	import SplitPane from '$lib/components/SplitPane.svelte';
-	import SettingsDialog from '$lib/components/SettingsDialog.svelte';
-	import { Button } from '$lib/components/ui/button';
+	import DbmlCodeEditor from '#lib/components/DbmlCodeEditor.svelte';
+	import DbmlDiagram from '#lib/components/DbmlDiagram.svelte';
+	import EditorStatus from '#lib/components/EditorStatus.svelte';
+	import HelpTooltip from '#lib/components/HelpTooltip.svelte';
+	import SplitPane from '#lib/components/SplitPane.svelte';
+	import SettingsDialog from '#lib/components/SettingsDialog.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		DEFAULT_SPLIT_RATIO,
 		SPLIT_RATIO_STORAGE_KEY,
 		isSaveShortcut,
 		parseStoredSplitRatio,
 		saveShortcutLabel
-	} from '$lib/editor-layout';
-	import { validateDbml } from '$lib/dbml-validator';
-	import { applyLocale, LOCALE_STORAGE_KEY, messages, resolveLocale, type Locale } from '$lib/i18n';
+	} from '#lib/editor-layout.js';
+	import { validateDbml } from '#lib/dbml-validator.js';
+	import { applyLocale, LOCALE_STORAGE_KEY, messages, resolveLocale, type Locale } from '#lib/i18n.js';
 	import {
 		applyDarkMode,
 		LEGACY_THEME_STORAGE_KEY,
@@ -25,7 +25,7 @@
 		resolveThemePreference,
 		THEME_STORAGE_KEY,
 		type ThemePreference
-	} from '$lib/theme';
+	} from '#lib/theme.js';
 	import {
 		exportDbmlFile,
 		isTauriRuntime,
@@ -33,8 +33,8 @@
 		readBrowserDbmlFile,
 		saveDbmlFile,
 		saveDbmlFileAs
-	} from '$lib/file-system';
-	import { confirmDiscardChanges } from '$lib/unsaved-changes';
+	} from '#lib/file-system.js';
+	import { confirmDiscardChanges } from '#lib/unsaved-changes.js';
 
 	let content = $state('');
 	let savedContent = $state('');

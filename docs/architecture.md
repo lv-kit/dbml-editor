@@ -20,7 +20,7 @@
 
 | 領域 | 採用 |
 |---|---|
-| フレームワーク | SvelteKit 2 / Svelte 5、`@sveltejs/adapter-static`（SPA、`ssr = false`） |
+| フレームワーク | SvelteKit 3 / Svelte 5、`@sveltejs/adapter-static`（SPA、`ssr = false`。設定は `vite.config.js`、`src/lib` は `#lib/*` で import） |
 | デスクトップ | Tauri 2（Rust） |
 | Tauri プラグイン | `dialog` / `fs` |
 | UI | Tailwind CSS 4 + shadcn、`@lucide/svelte` |

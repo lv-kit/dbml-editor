@@ -1,13 +1,13 @@
 import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { messages } from '$lib/i18n';
-import type { AvailableUpdate } from '$lib/updater';
+import { messages } from '#lib/i18n.js';
+import type { AvailableUpdate } from '#lib/updater.js';
 
 const { checkForUpdate } = vi.hoisted(() => ({ checkForUpdate: vi.fn() }));
 
-vi.mock('$lib/updater', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/updater')>()),
+vi.mock('#lib/updater.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/updater.js')>()),
 	checkForUpdate
 }));
 
@@ -52,8 +52,8 @@ describe('UpdateSection', () => {
 
 		await page.getByRole('button', { name: text.checkForUpdates }).click();
 
-		await expect.element(page.getByRole('alert')).toHaveTextContent(text.updateCheckFailed);
-		await expect.element(page.getByRole('alert')).toHaveTextContent('network down');
+		await expect.element(page.getByRole('alert')).toMatchTextContent(text.updateCheckFailed);
+		await expect.element(page.getByRole('alert')).toMatchTextContent('network down');
 	});
 
 	it('shows the failure reason when the install fails and allows retrying', async () => {
@@ -64,8 +64,8 @@ describe('UpdateSection', () => {
 		await page.getByRole('button', { name: text.checkForUpdates }).click();
 		await page.getByRole('button', { name: text.installUpdate }).click();
 
-		await expect.element(page.getByRole('alert')).toHaveTextContent(text.updateInstallFailed);
-		await expect.element(page.getByRole('alert')).toHaveTextContent('signature mismatch');
+		await expect.element(page.getByRole('alert')).toMatchTextContent(text.updateInstallFailed);
+		await expect.element(page.getByRole('alert')).toMatchTextContent('signature mismatch');
 		await expect.element(page.getByRole('button', { name: text.installUpdate })).toBeEnabled();
 	});
 
@@ -75,8 +75,8 @@ describe('UpdateSection', () => {
 
 		await page.getByRole('button', { name: text.checkForUpdates }).click();
 
-		await expect.element(page.getByRole('alert')).toHaveTextContent('signature mismatch');
-		await expect.element(page.getByRole('alert')).not.toHaveTextContent(text.unknownError);
+		await expect.element(page.getByRole('alert')).toMatchTextContent('signature mismatch');
+		await expect.element(page.getByRole('alert')).not.toMatchTextContent(text.unknownError);
 	});
 
 	it('shows the reason when the install rejects with a plain string', async () => {
@@ -87,8 +87,8 @@ describe('UpdateSection', () => {
 		await page.getByRole('button', { name: text.checkForUpdates }).click();
 		await page.getByRole('button', { name: text.installUpdate }).click();
 
-		await expect.element(page.getByRole('alert')).toHaveTextContent('404 Not Found');
-		await expect.element(page.getByRole('alert')).not.toHaveTextContent(text.unknownError);
+		await expect.element(page.getByRole('alert')).toMatchTextContent('404 Not Found');
+		await expect.element(page.getByRole('alert')).not.toMatchTextContent(text.unknownError);
 	});
 
 	it('does not install or restart when the user declines to discard unsaved changes', async () => {
