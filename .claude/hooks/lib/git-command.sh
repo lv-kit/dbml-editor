@@ -20,6 +20,8 @@ GIT_CALL_SEP=$'\x1f'
 GIT_CALLS=()
 GIT_HOOKS_OVERRIDE=0
 _GC_SEGMENTS=()
+_GC_STDIN=()
+_GC_PIPED=()
 
 _gc_join_dir() { # <基準> <追加>
   case "$2" in
@@ -37,16 +39,23 @@ _gc_is_hookspath() {
 
 # 文字列をトークン化し、コマンド区切りごとの GIT_CALL_SEP 区切り文字列を _GC_SEGMENTS に入れる
 _gc_tokenize() {
-  local s="$1" n=${#1} i=0 c next tok="" intok=0 redirect=0 hd_wait=0 heredocs="" rest body op j
+  local s="$1" n=${#1} i=0 c next tok="" intok=0 redirect=0 hd_wait=0 hs_wait=0 heredocs="" hd_index="" rest body op j
+  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev
   local -a seg=()
   _GC_SEGMENTS=()
+  _GC_STDIN=()
+  _GC_PIPED=()
 
   _gc_flush_tok() {
     if [ "$intok" -eq 1 ]; then
       if [ "$redirect" -eq 1 ]; then
         redirect=0
+      elif [ "$hs_wait" -eq 1 ]; then
+        seg_stdin="${seg_stdin}${tok}"$'\n'
+        hs_wait=0
       elif [ "$hd_wait" -eq 1 ]; then
         heredocs="${heredocs}${tok}${GIT_CALL_SEP}"
+        hd_index="${hd_index}${#_GC_SEGMENTS[@]}${GIT_CALL_SEP}"
         hd_wait=0
       else
         tok=${tok//$'\n'/ }
@@ -62,8 +71,12 @@ _gc_tokenize() {
     if [ "${#seg[@]}" -gt 0 ]; then
       local IFS=$GIT_CALL_SEP
       _GC_SEGMENTS+=("${seg[*]}")
+      _GC_STDIN+=("$seg_stdin")
+      _GC_PIPED+=("$pipe_pending")
+      pipe_pending=0
       seg=()
     fi
+    seg_stdin=""
   }
 
   while [ "$i" -lt "$n" ]; do
@@ -130,7 +143,11 @@ _gc_tokenize() {
         op=${s:i:j-i}
         case "$op" in
           '<<' | '<<-') hd_wait=1 ;;
-          *) redirect=1 ;;
+          '<<<') hs_wait=1 ;;
+          *)
+            # <( と >( はプロセス置換。括弧の中身はコマンドなのでリダイレクト先として捨てない
+            if [ "${s:j:1}" != "(" ]; then redirect=1; else redirect=0; fi
+            ;;
         esac
         i=$j
         ;;
@@ -140,17 +157,28 @@ _gc_tokenize() {
         while [ -n "$heredocs" ]; do
           body=${heredocs%%"$GIT_CALL_SEP"*}
           heredocs=${heredocs#*"$GIT_CALL_SEP"}
+          hd_pos=${hd_index%%"$GIT_CALL_SEP"*}
+          hd_index=${hd_index#*"$GIT_CALL_SEP"}
+          hd_text=""
           while [ "$i" -lt "$n" ]; do
             rest=${s:i}
             op=${rest%%$'\n'*}
             i=$((i + ${#op} + 1))
-            op=${op#"${op%%[!$'\t']*}"}
-            if [ "$op" = "$body" ]; then break; fi
+            if [ "${op#"${op%%[!$'\t']*}"}" = "$body" ]; then break; fi
+            hd_text="${hd_text}${op}"$'\n'
           done
+          # 本文は、その heredoc を受けるコマンド(シェルなら実行される)の標準入力として記録する
+          _GC_STDIN[hd_pos]="${_GC_STDIN[hd_pos]-}${hd_text}"
         done
         ;;
       ';' | '&' | '|' | '(' | ')' | '`')
         _gc_flush_seg
+        # 単独の | は次のコマンドへ出力を渡す(|| は含まない)
+        if [ "$c" = "|" ]; then
+          prev=""
+          if [ "$i" -gt 0 ]; then prev=${s:i-1:1}; fi
+          if [ "$next" != "|" ] && [ "$prev" != "|" ]; then pipe_pending=1; fi
+        fi
         i=$((i + 1))
         ;;
       *)
@@ -184,13 +212,18 @@ _gc_collect() {
   local cmd="$1" depth="$2" cwd="$3"
   if [ "$depth" -gt 4 ]; then return 0; fi
   _gc_tokenize "$cmd"
-  local -a segs=()
-  local item
+  local -a segs=() stdins=() pipeds=()
+  local item seg_no=0
   for item in ${_GC_SEGMENTS[@]+"${_GC_SEGMENTS[@]}"}; do segs+=("$item"); done
+  for item in ${_GC_STDIN[@]+"${_GC_STDIN[@]}"}; do stdins+=("$item"); done
+  for item in ${_GC_PIPED[@]+"${_GC_PIPED[@]}"}; do pipeds+=("$item"); done
 
-  local seg t base inner j a sub gdir
-  local -a toks rec
+  local seg t base inner j a sub gdir stdin_text cur_no piped_text
+  local -a toks rec ptoks
   for seg in ${segs[@]+"${segs[@]}"}; do
+    cur_no=$seg_no
+    stdin_text=${stdins[cur_no]-}
+    seg_no=$((seg_no + 1))
     toks=()
     IFS=$GIT_CALL_SEP read -r -a toks <<<"$seg" || true
     local nt=${#toks[@]} k=0
@@ -237,6 +270,18 @@ _gc_collect() {
         fi
         ;;
       bash | sh | zsh | dash | ksh)
+        # here-string / heredoc で渡された本文はシェルが実行する
+        if [ -n "$stdin_text" ]; then _gc_collect "$stdin_text" $((depth + 1)) "$cwd"; fi
+        # パイプで渡された場合は、前段の標準入力と引数(echo "..." | bash 等)をスクリプトとして扱う
+        if [ "${pipeds[cur_no]-0}" = 1 ] && [ "$cur_no" -gt 0 ]; then
+          _gc_collect "${stdins[cur_no-1]-}" $((depth + 1)) "$cwd"
+          ptoks=()
+          IFS=$GIT_CALL_SEP read -r -a ptoks <<<"${segs[cur_no-1]}" || true
+          piped_text=""
+          j=1
+          while [ "$j" -lt "${#ptoks[@]}" ]; do piped_text="$piped_text ${ptoks[j]}"; j=$((j + 1)); done
+          _gc_collect "$piped_text" $((depth + 1)) "$cwd"
+        fi
         j=$((k + 1))
         while [ "$j" -lt "$nt" ]; do
           a=${toks[j]}

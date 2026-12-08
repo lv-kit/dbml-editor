@@ -32,10 +32,10 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 
 ブロック系 hook の判定:
 
-- block-no-verify: コマンドをトークン分割し、`git` のグローバルオプション（`-C`, `-c`）や `&&` `;` `|`、`bash -c`、`$(...)` を辿る。`--no-verify`（省略形含む）、`git commit` の `-n`（`-nm` など結合フラグ含む）、`-c core.hooksPath` の上書きを拒否する。`git push -n`（dry-run）や `-m` の値は拒否しない。
+- block-no-verify: コマンドをトークン分割し、`git` のグローバルオプション（`-C`, `-c`）や `&&` `;` `|`、`bash -c`、`$(...)`、プロセス置換、シェルへの here-string / heredoc / パイプ入力を辿る。`--no-verify`（省略形含む）、`git commit` の `-n`（`-nm` など結合フラグ含む）、`-c core.hooksPath` の上書きを拒否する。`git push -n`（dry-run）や `-m` の値は拒否しない。
 - block-force-push: `main` / `master` への force（`-f`, `--force`, `--force-with-lease`, 結合フラグ, refspec の `+`）、`--mirror`、`--delete`、`:<branch>` を拒否する。`refs/heads/` 付き、`HEAD`、refspec 省略時の現在ブランチ（`git -C` / `cd` を反映）も判定する。`feature/main` のような別ブランチは拒否しない。
-- pre-commit-ci: コミット対象（ステージ済み、`-a` の未ステージ変更、`git commit <path>` の指定パス）を検査する。`web/` は `prettier --check`、`dbml-studio/` は `pnpm run check`（prettier 未導入のため）。パスは `-z` で扱い、出力は `mktemp` の一時領域に置く。
-- detect-secrets: 行ではなく値単位で判定する。引用符付き・バッククォート・クォート無しの `.env` 形式を検出し、環境変数参照、`<...>` や `your-*` などのプレースホルダ、UI ラベル（空白・非 ASCII・先頭大文字の 1 語）の値は許可する。出力に値は表示しない。対象外は `.env.example`、Markdown、`.claude/hooks/tests/**`（fixture にダミー値を含むため。`..` を含むパスは除外しない）。
+- pre-commit-ci: コミット対象（ステージ済み、`-a` の未ステージ変更、`git commit <path>` の指定パス、同じコマンド内の `git add` の対象、改名後のファイル）を検査する。`web/` は `prettier --check`、`dbml-studio/` は `pnpm run check`（prettier 未導入のため）。パスは `-z` で扱い、出力は `mktemp` の一時領域に置く。
+- detect-secrets: 行ではなく値単位で判定する。引用符付き・バッククォート・クォート無しの `.env` 形式を検出し、環境変数参照（`process.env`、CI の `secrets.*` / `vars.*` など）、`<...>` や `your-*` などのプレースホルダ、UI ラベル（空白・非 ASCII・先頭大文字の 1 語）の値は許可する。出力に値は表示しない。対象外は `.env.example`、Markdown、`.claude/hooks/tests/**`（fixture にダミー値を含むため。`..` を含むパスは除外しない）。
 
 いずれもシェルの完全な再実装ではなく、変数展開やエイリアス経由の迂回までは追わない（ガードレール用途）。
 

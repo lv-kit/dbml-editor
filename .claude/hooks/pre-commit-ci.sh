@@ -51,14 +51,57 @@ collect_files() { # <作業ディレクトリ> <all 0|1> <pathspec...> : 結果�
   local dir="$1" all="$2"
   shift 2
   local list="$WORKDIR/files"
-  git_paths "$list" -C "$dir" diff --cached --name-only -z --diff-filter=ACM
+  git_paths "$list" -C "$dir" diff --cached --name-only -z --diff-filter=ACMR
   if [ "$all" -eq 1 ]; then
-    git_paths "$list" -C "$dir" diff --name-only -z --diff-filter=ACM
+    git_paths "$list" -C "$dir" diff --name-only -z --diff-filter=ACMR
   fi
   if [ "$#" -gt 0 ]; then
     local base=HEAD
     git -C "$dir" rev-parse -q --verify HEAD >/dev/null 2>&1 || base=$(git -C "$dir" hash-object -t tree /dev/null)
-    git_paths "$list" -C "$dir" diff --name-only -z --diff-filter=ACM "$base" -- "$@"
+    git_paths "$list" -C "$dir" diff --name-only -z --diff-filter=ACMR "$base" -- "$@"
+  fi
+}
+
+# 同じコマンド内の git add が追加するファイルを $WORKDIR/added に集める
+# (PreToolUse はコマンド全体の実行前に 1 回だけ動くため、add 済みのインデックスはまだ存在しない)
+collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
+  local dir=${GIT_FIELDS[0]} nfields=${#GIT_FIELDS[@]} idx=2 arg flags i ch
+  local all=0 tracked_only=0 dry_run=0 after_dashes=0 top
+  local -a paths=()
+  while [ "$idx" -lt "$nfields" ]; do
+    arg=${GIT_FIELDS[idx]}
+    idx=$((idx + 1))
+    if [ "$after_dashes" -eq 1 ]; then paths+=("$arg"); continue; fi
+    case "$arg" in
+      --) after_dashes=1 ;;
+      --all) all=1 ;;
+      --update) tracked_only=1; all=1 ;;
+      --dry-run) dry_run=1 ;;
+      --pathspec-from-file | --chmod) idx=$((idx + 1)) ;;
+      --*) ;;
+      -?*)
+        flags=${arg#-}
+        for ((i = 0; i < ${#flags}; i++)); do
+          ch=${flags:i:1}
+          case "$ch" in
+            A) all=1 ;;
+            u) tracked_only=1; all=1 ;;
+            n) dry_run=1 ;;
+          esac
+        done
+        ;;
+      *) paths+=("$arg") ;;
+    esac
+  done
+  [ "$dry_run" -eq 0 ] || return 0
+  [ "$all" -eq 1 ] || [ "${#paths[@]}" -gt 0 ] || return 0
+  top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || return 0
+  # pathspec 無しの -A / -u はリポジトリ全体が対象
+  local base=$dir
+  if [ "${#paths[@]}" -eq 0 ]; then base=$top; fi
+  git_paths "$WORKDIR/added" -C "$base" diff --name-only -z --diff-filter=ACMR -- ${paths[@]+"${paths[@]}"}
+  if [ "$tracked_only" -eq 0 ]; then
+    git_paths "$WORKDIR/added" -C "$base" ls-files -o --exclude-standard --full-name -z -- ${paths[@]+"${paths[@]}"}
   fi
 }
 
@@ -83,8 +126,10 @@ run_project_check() {
 check_web() { pnpm exec prettier --check "$@"; }
 check_studio() { pnpm run check; }
 
+: >"$WORKDIR/added"
 for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
   git_call_fields "$call"
+  if [ "${GIT_FIELDS[1]-}" = add ]; then collect_added; continue; fi
   [ "${GIT_FIELDS[1]-}" = commit ] || continue
 
   dir=${GIT_FIELDS[0]}
@@ -121,6 +166,7 @@ for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
   top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || continue
   : >"$WORKDIR/files"
   collect_files "$dir" "$all" ${pathspecs[@]+"${pathspecs[@]}"}
+  cat "$WORKDIR/added" >>"$WORKDIR/files"
 
   run_project_check web '^web/.*\.(ts|js|svelte|json|css|md)$' check_web "$top"
   run_project_check dbml-studio '^dbml-studio/.*\.(ts|js|svelte)$' check_studio "$top"

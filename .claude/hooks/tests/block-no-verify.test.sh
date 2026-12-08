@@ -31,6 +31,13 @@ check $H 2 'git commit --no-ver -m x'
 check $H 2 'git -c core.hooksPath=/dev/null commit -m x'
 check $H 2 'git "commit" "--no-verify"'
 
+# プロセス置換・シェルへの here-string / heredoc 経由
+check $H 2 'cat <(git commit --no-verify -m x)'
+check $H 2 'bash <<<"git commit --no-verify -m x"'
+check $H 2 $'bash <<EOF\ngit commit -n -m x\nEOF'
+check $H 0 $'cat <<EOF\ngit commit --no-verify -m x\nEOF'
+check $H 0 'cat <(echo hi)'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

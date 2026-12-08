@@ -16,12 +16,15 @@ BEGIN {
 }
 
 # 値がプレースホルダ・環境変数参照・UI ラベルなど、秘密ではないと判断できるか
-function benign(value,   lowered) {
+# unquoted=1: クォート無しの値(.env 形式)。数字を含まないドット区切りの識別子参照(config.apiKey 等)は参照として扱う
+function benign(value, unquoted,   lowered) {
   lowered = tolower(value)
   if (value ~ /^\$/) return 1
   if (index(value, "${") > 0) return 1
   if (index(lowered, "process.env") > 0 || index(lowered, "import.meta.env") > 0) return 1
   if (index(lowered, "$env") > 0 || index(lowered, "getenv") > 0 || index(lowered, "os.environ") > 0) return 1
+  if (lowered ~ /^(secrets|vars|env|github|inputs|matrix|needs|steps)\.[a-z0-9_.-]+$/) return 1
+  if (unquoted && value ~ /^[A-Za-z_]+(\.[A-Za-z_]+)+$/) return 1
   if (value ~ /^<.*>$/) return 1
   if (value ~ /^\{\{.*\}\}$/) return 1
   if (lowered ~ /^[x*._-]+$/) return 1
@@ -71,7 +74,7 @@ function report(line_number, key) {
     value = substr($0, RSTART + RLENGTH)
     if (substr(value, 1, 1) != "=") {
       sub(/[ \t#].*$/, "", value)
-      if (length(value) >= 8 && value ~ env_value_re && value !~ /^[0-9]+$/ && !benign(value)) report(NR, key)
+      if (length(value) >= 8 && value ~ env_value_re && value !~ /^[0-9]+$/ && !benign(value, 1)) report(NR, key)
     }
   }
 }

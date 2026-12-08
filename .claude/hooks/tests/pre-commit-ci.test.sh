@@ -97,6 +97,30 @@ FAKE_PNPM_RC=1 check $H 2 'git commit -m x'
 expect_called "$REPO/dbml-studio|run check" "dbml-studio の検査が実行される"
 FAKE_PNPM_RC=0 check $H 0 'git commit -m x'
 
+# 9. 同じコマンド内の git add 分も検査対象(PreToolUse はコマンド全体の実行前に動く)
+reset_repo
+echo x >>"$REPO/web/a.ts"
+FAKE_PNPM_RC=1 check $H 2 'git add web/a.ts && git commit -m x'
+FAKE_PNPM_RC=1 check $H 2 'git add -A; git commit -m x'
+FAKE_PNPM_RC=1 check $H 2 'git add . && git commit -m x'
+FAKE_PNPM_RC=1 check $H 2 'git add -u && git commit -m x'
+FAKE_PNPM_RC=1 check $H 0 'git add docs/a.md && git commit -m x'
+FAKE_PNPM_RC=1 check $H 0 'git commit -m x'
+reset_repo
+echo x >"$REPO/web/new.ts"
+FAKE_PNPM_RC=1 check $H 2 'git add web/new.ts && git commit -m x'
+FAKE_PNPM_RC=1 check $H 2 'git add -A && git commit -m x'
+
+# 10. 改名を伴う変更(R)も検査対象
+reset_repo
+seq 1 40 >"$REPO/web/b.ts"; git -C "$REPO" add web/b.ts; git -C "$REPO" commit -q -m "larger b"
+git -C "$REPO" mv web/b.ts web/c.ts
+echo "export const c = 1;" >>"$REPO/web/c.ts"; git -C "$REPO" add web/c.ts
+git -C "$REPO" status --short | grep -q '^R' || { FAIL=$((FAIL + 1)); echo 'FAIL: 改名が R として検出されていない(テスト前提)' >&2; }
+: >"$PNPM_LOG"
+FAKE_PNPM_RC=1 check $H 2 'git commit -m x'
+expect_called "c.ts" "改名後のファイルが prettier に渡る"
+
 check_fail_closed_without_jq $H
 
 finish

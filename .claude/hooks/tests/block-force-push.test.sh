@@ -38,6 +38,19 @@ check $H 2 'git push --force-if-includes origin main'
 check $H 2 'git push --delete origin main'
 check $H 2 'git push origin :main'
 
+# プロセス置換・シェルへの here-string / heredoc 経由
+check $H 2 'cat <(git push --force origin main)'
+check $H 2 'diff <(git push -f origin main) /dev/null'
+check $H 2 'echo hi > >(git push -f origin main)'
+check $H 2 'bash <<< "git push --force origin main"'
+check $H 2 "bash <<<'git push --force origin main'"
+check $H 2 $'bash <<EOF\ngit push --force origin main\nEOF'
+check $H 2 $'sh <<\'EOF\'\necho ok\ngit push -f origin main\nEOF'
+check $H 2 $'cat <<EOF | bash\ngit push --force origin main\nEOF'
+check $H 0 'cat <(echo hi)'
+check $H 0 $'cat <<EOF\ngit push --force origin main\nEOF'
+check $H 0 'cat <<< "git push --force origin main"'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'
