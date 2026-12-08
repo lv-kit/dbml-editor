@@ -1,0 +1,69 @@
+#!/bin/bash
+source "$(dirname "$0")/helpers.sh"
+H=block-force-push
+
+REPO_MAIN=$(mktemp -d)
+REPO_FEATURE=$(mktemp -d)
+make_repo "$REPO_MAIN" main
+make_repo "$REPO_FEATURE" claude/topic
+trap 'rm -rf "$REPO_MAIN" "$REPO_FEATURE"' EXIT
+
+# cwd = main ブランチのリポジトリ
+cd "$REPO_MAIN" || exit 1
+check $H 2 'git push --force origin main'
+check $H 2 'git push -f origin main'
+check $H 2 'git push origin +main'
+check $H 2 'git push origin +HEAD:main'
+check $H 2 'git push origin +HEAD:refs/heads/main'
+check $H 2 'git push origin +refs/heads/main'
+check $H 2 'git push -f'
+check $H 2 'git push --force'
+check $H 2 'git push --force-with-lease'
+check $H 2 'git push --force-with-lease=main origin main'
+check $H 2 'git push -uf origin main'
+check $H 2 'git push -fu origin main'
+check $H 2 'git push origin main --force'
+check $H 2 'git -C x push --force origin main'
+check $H 2 'git -c a=b push --force origin main'
+check $H 2 'git push --force origin master'
+check $H 2 'git push --force origin HEAD'
+check $H 2 'git push --forc origin main'
+check $H 2 'git push --force --all origin'
+check $H 2 'git push --mirror origin'
+check $H 2 'git push --force origin "*:*"'
+check $H 2 'git add . && git push -f origin main'
+check $H 2 'git push -o ci.skip -f origin main'
+check $H 2 'bash -c "git push --force origin main"'
+check $H 2 'git push --force-if-includes origin main'
+check $H 2 'git push --delete origin main'
+check $H 2 'git push origin :main'
+
+# 誤ブロックしない
+check $H 0 'git push --force origin feature/main'
+check $H 0 'git push --force origin claude/main-fix'
+check $H 0 'git push origin main'
+check $H 0 'git push -u origin main'
+check $H 0 'git push -n origin main'
+check $H 0 'git push --force origin HEAD:claude/topic'
+check $H 0 'git push origin +claude/topic'
+check $H 0 'git push --follow-tags origin claude/topic'
+check $H 0 'git status'
+check $H 0 'echo "git push -f origin main"'
+check $H 0 'git log --oneline main'
+check $H 0 'git commit -m "git push --force origin main"'
+
+# 現在ブランチが作業ブランチなら、refspec 省略の force は許可。-C や cd で main を指せば拒否
+cd "$REPO_FEATURE" || exit 1
+check $H 0 'git push -f'
+check $H 0 'git push --force-with-lease origin'
+check $H 0 'git push --force origin HEAD'
+check $H 2 'git push --force origin main'
+check $H 2 "git -C $REPO_MAIN push --force"
+check $H 2 "cd $REPO_MAIN && git push -f"
+
+check_fail_closed_without_jq $H
+
+run_hook_raw $H 'not json'
+expect_rc 2 "$H: 不正 JSON は rc=2"
+
+finish

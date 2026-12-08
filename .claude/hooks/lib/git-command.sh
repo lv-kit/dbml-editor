@@ -1,0 +1,300 @@
+#!/bin/bash
+# shellcheck shell=bash
+# Bash コマンド文字列を git 呼び出し単位に分解する共通ライブラリ(source して使う)。
+#
+# 使い方:
+#   git_calls_collect "$CMD"          # GIT_CALLS / GIT_HOOKS_OVERRIDE を設定
+#   for call in "${GIT_CALLS[@]}"; do
+#     IFS=$GIT_CALL_SEP read -r -a fields <<<"$call"
+#     # fields[0]=作業ディレクトリ(cd / git -C を反映, 既定 ".") fields[1]=サブコマンド fields[2..]=引数
+#   done
+#
+# 方針:
+#   - クォート・エスケープ・; && || | & 改行・サブシェル・コメント・リダイレクト・ヒアドキュメントを解釈してトークン分割する。
+#   - 行頭の VAR=val、env/sudo/command 等のラッパー、bash -c / eval / $(...) の中身を辿って git を見つける。
+#   - git のグローバルオプション(-C, -c, --git-dir など)を読み飛ばしてサブコマンドを判定する。
+#   - シェルの完全な再実装ではない。変数展開やエイリアス経由の迂回までは追わない(ガードレール用途)。
+#   - macOS 標準の bash 3.2 でも動くよう、連想配列・nameref・mapfile・${var,,} は使わない。
+
+GIT_CALL_SEP=$'\x1f'
+GIT_CALLS=()
+GIT_HOOKS_OVERRIDE=0
+_GC_SEGMENTS=()
+
+_gc_join_dir() { # <基準> <追加>
+  case "$2" in
+    /*) printf '%s' "$2" ;;
+    *) if [ "$1" = "." ]; then printf '%s' "$2"; else printf '%s/%s' "$1" "$2"; fi ;;
+  esac
+}
+
+_gc_is_hookspath() {
+  case "$1" in
+    [Cc][Oo][Rr][Ee].[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh]*) return 0 ;;
+  esac
+  return 1
+}
+
+# 文字列をトークン化し、コマンド区切りごとの GIT_CALL_SEP 区切り文字列を _GC_SEGMENTS に入れる
+_gc_tokenize() {
+  local s="$1" n=${#1} i=0 c next tok="" intok=0 redirect=0 hd_wait=0 heredocs="" rest body op j
+  local -a seg=()
+  _GC_SEGMENTS=()
+
+  _gc_flush_tok() {
+    if [ "$intok" -eq 1 ]; then
+      if [ "$redirect" -eq 1 ]; then
+        redirect=0
+      elif [ "$hd_wait" -eq 1 ]; then
+        heredocs="${heredocs}${tok}${GIT_CALL_SEP}"
+        hd_wait=0
+      else
+        tok=${tok//$'\n'/ }
+        tok=${tok//$GIT_CALL_SEP/}
+        seg+=("$tok")
+      fi
+    fi
+    tok=""
+    intok=0
+  }
+  _gc_flush_seg() {
+    _gc_flush_tok
+    if [ "${#seg[@]}" -gt 0 ]; then
+      local IFS=$GIT_CALL_SEP
+      _GC_SEGMENTS+=("${seg[*]}")
+      seg=()
+    fi
+  }
+
+  while [ "$i" -lt "$n" ]; do
+    c=${s:i:1}
+    next=${s:i+1:1}
+    if [ "$c" = "&" ] && [ "$next" = ">" ]; then c=">"; fi
+    case "$c" in
+      "'")
+        rest=${s:i+1}
+        if [[ "$rest" == *"'"* ]]; then body=${rest%%"'"*}; i=$((i + ${#body} + 2)); else body=$rest; i=$n; fi
+        tok+="$body"
+        intok=1
+        ;;
+      '"')
+        intok=1
+        i=$((i + 1))
+        while [ "$i" -lt "$n" ]; do
+          c=${s:i:1}
+          if [ "$c" = '"' ]; then break; fi
+          if [ "$c" = "\\" ]; then
+            next=${s:i+1:1}
+            case "$next" in
+              '"' | "\\" | '$' | '`') tok+="$next"; i=$((i + 2)); continue ;;
+            esac
+          fi
+          tok+="$c"
+          i=$((i + 1))
+        done
+        i=$((i + 1))
+        ;;
+      "\\")
+        if [ "$next" = $'\n' ]; then
+          :
+        else
+          tok+="$next"
+          intok=1
+        fi
+        i=$((i + 2))
+        ;;
+      ' ' | $'\t')
+        _gc_flush_tok
+        i=$((i + 1))
+        ;;
+      '#')
+        if [ "$intok" -eq 0 ]; then
+          rest=${s:i}
+          body=${rest%%$'\n'*}
+          i=$((i + ${#body}))
+        else
+          tok+="$c"
+          i=$((i + 1))
+        fi
+        ;;
+      '>' | '<')
+        if [ "$intok" -eq 1 ] && [[ "$tok" =~ ^[0-9]+$ ]]; then tok=""; intok=0; else _gc_flush_tok; fi
+        j=$((i + 1))
+        while [ "$j" -lt "$n" ]; do
+          case "${s:j:1}" in
+            '<' | '>' | '&' | '|') j=$((j + 1)) ;;
+            '-') if [ "${s:i:2}" = "<<" ] && [ "$j" -eq $((i + 2)) ]; then j=$((j + 1)); else break; fi ;;
+            *) break ;;
+          esac
+        done
+        op=${s:i:j-i}
+        case "$op" in
+          '<<' | '<<-') hd_wait=1 ;;
+          *) redirect=1 ;;
+        esac
+        i=$j
+        ;;
+      $'\n')
+        _gc_flush_seg
+        i=$((i + 1))
+        while [ -n "$heredocs" ]; do
+          body=${heredocs%%"$GIT_CALL_SEP"*}
+          heredocs=${heredocs#*"$GIT_CALL_SEP"}
+          while [ "$i" -lt "$n" ]; do
+            rest=${s:i}
+            op=${rest%%$'\n'*}
+            i=$((i + ${#op} + 1))
+            op=${op#"${op%%[!$'\t']*}"}
+            if [ "$op" = "$body" ]; then break; fi
+          done
+        done
+        ;;
+      ';' | '&' | '|' | '(' | ')' | '`')
+        _gc_flush_seg
+        i=$((i + 1))
+        ;;
+      *)
+        tok+="$c"
+        intok=1
+        i=$((i + 1))
+        ;;
+    esac
+  done
+  _gc_flush_seg
+}
+
+# 呼び出し元の toks / k / nt を使い、ラッパーのオプションを読み飛ばして k を進める
+_gc_skip_wrapper_options() { # <ラッパー名>
+  local wrapper="$1" t
+  while [ "$k" -lt "$nt" ]; do
+    t=${toks[k]}
+    if [ "$wrapper" = env ] && [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then k=$((k + 1)); continue; fi
+    case "$t" in
+      -u | -g | -h | -p | -C | -D | -R | -T | -r | -t | -U | -n | -I | -L | -P | -s | -d | -E | -c | -k | --signal)
+        k=$((k + 2)) ;;
+      -*) k=$((k + 1)) ;;
+      *) break ;;
+    esac
+  done
+  if [ "$wrapper" = timeout ] && [ "$k" -lt "$nt" ]; then k=$((k + 1)); fi
+}
+
+# <コマンド文字列> <深さ> <作業ディレクトリ>
+_gc_collect() {
+  local cmd="$1" depth="$2" cwd="$3"
+  if [ "$depth" -gt 4 ]; then return 0; fi
+  _gc_tokenize "$cmd"
+  local -a segs=()
+  local item
+  for item in ${_GC_SEGMENTS[@]+"${_GC_SEGMENTS[@]}"}; do segs+=("$item"); done
+
+  local seg t base inner j a sub gdir
+  local -a toks rec
+  for seg in ${segs[@]+"${segs[@]}"}; do
+    toks=()
+    IFS=$GIT_CALL_SEP read -r -a toks <<<"$seg" || true
+    local nt=${#toks[@]} k=0
+
+    # 引用符内のコマンド置換($(...) / バッククォート)を再帰解析する
+    for t in ${toks[@]+"${toks[@]}"}; do
+      case "$t" in
+        *'$('*) inner=${t#*'$('}; inner=${inner%)*}; _gc_collect "$inner" $((depth + 1)) "$cwd" ;;
+        *'`'*) inner=${t#*'`'}; inner=${inner%'`'*}; _gc_collect "$inner" $((depth + 1)) "$cwd" ;;
+      esac
+    done
+
+    # コマンド位置を探す(代入・予約語・ラッパーを飛ばす)
+    while [ "$k" -lt "$nt" ]; do
+      t=${toks[k]}
+      if [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then k=$((k + 1)); continue; fi
+      case "$t" in
+        '{' | '}' | '!' | if | then | else | elif | fi | while | until | do | done | time | command | builtin | exec | nohup | setsid)
+          k=$((k + 1)); continue ;;
+        sudo | doas | env | nice | timeout | xargs | stdbuf | ionice)
+          k=$((k + 1)); _gc_skip_wrapper_options "$t"; continue ;;
+      esac
+      break
+    done
+    if [ "$k" -ge "$nt" ]; then continue; fi
+
+    base=${toks[k]##*/}
+    case "$base" in
+      cd)
+        j=$((k + 1))
+        while [ "$j" -lt "$nt" ]; do
+          a=${toks[j]}
+          case "$a" in
+            -P | -L | -e | -@ | --) j=$((j + 1)) ;;
+            *) break ;;
+          esac
+        done
+        if [ "$j" -lt "$nt" ]; then
+          a=${toks[j]}
+          case "$a" in
+            - | '~'* | '$'*) ;;
+            *) cwd=$(_gc_join_dir "$cwd" "$a") ;;
+          esac
+        fi
+        ;;
+      bash | sh | zsh | dash | ksh)
+        j=$((k + 1))
+        while [ "$j" -lt "$nt" ]; do
+          a=${toks[j]}
+          if [[ "$a" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]] && [ $((j + 1)) -lt "$nt" ]; then
+            _gc_collect "${toks[j+1]}" $((depth + 1)) "$cwd"
+            break
+          fi
+          j=$((j + 1))
+        done
+        ;;
+      eval)
+        inner=""
+        j=$((k + 1))
+        while [ "$j" -lt "$nt" ]; do inner="$inner ${toks[j]}"; j=$((j + 1)); done
+        _gc_collect "$inner" $((depth + 1)) "$cwd"
+        ;;
+      git)
+        gdir=$cwd
+        j=$((k + 1))
+        while [ "$j" -lt "$nt" ]; do
+          a=${toks[j]}
+          case "$a" in
+            -C) gdir=$(_gc_join_dir "$gdir" "${toks[j+1]-}"); j=$((j + 2)) ;;
+            -c)
+              if _gc_is_hookspath "${toks[j+1]-}"; then GIT_HOOKS_OVERRIDE=1; fi
+              j=$((j + 2)) ;;
+            --config-env)
+              if _gc_is_hookspath "${toks[j+1]-}"; then GIT_HOOKS_OVERRIDE=1; fi
+              j=$((j + 2)) ;;
+            --config-env=*)
+              if _gc_is_hookspath "${a#*=}"; then GIT_HOOKS_OVERRIDE=1; fi
+              j=$((j + 1)) ;;
+            --git-dir | --work-tree | --namespace | --super-prefix | --attr-source) j=$((j + 2)) ;;
+            -*) j=$((j + 1)) ;;
+            *) break ;;
+          esac
+        done
+        sub=${toks[j]-}
+        if [ -n "$sub" ]; then
+          rec=("$gdir" "$sub")
+          j=$((j + 1))
+          while [ "$j" -lt "$nt" ]; do rec+=("${toks[j]}"); j=$((j + 1)); done
+          local IFS=$GIT_CALL_SEP
+          GIT_CALLS+=("${rec[*]}")
+        fi
+        ;;
+    esac
+  done
+}
+
+git_calls_collect() { # <コマンド文字列>
+  GIT_CALLS=()
+  GIT_HOOKS_OVERRIDE=0
+  _gc_collect "$1" 0 "."
+}
+
+# 呼び出し 1 件を fields 配列(グローバル GIT_FIELDS)へ展開する
+git_call_fields() { # <call>
+  GIT_FIELDS=()
+  IFS=$GIT_CALL_SEP read -r -a GIT_FIELDS <<<"$1" || true
+}
