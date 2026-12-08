@@ -1,29 +1,174 @@
 #!/bin/bash
-# PreToolUse/Bash: git commit 前にステージ済みファイルの整形チェックを実行し、失敗ならブロックする
-# 高速な prettier --check を blocking ゲートにする。型検査/lint/テストの全量は /ci-all と CI で担保。
+# PreToolUse/Bash: git commit 前に、コミット対象ファイルの検査を実行し、失敗ならブロックする
+# 検査: web/ は prettier --check、dbml-studio/ は pnpm run check(svelte-check。prettier 未導入のため)。
+# 全量の lint / テストは /ci-all で担保する。
+# コミット対象: ステージ済み + (-a / --all なら追跡済みの未ステージ変更) + (git commit <path> の指定パス)
 set -euo pipefail
-command -v jq >/dev/null 2>&1 || { echo "[Hook] jq required; skipping pre-commit-ci" >&2; exit 0; }
+LC_ALL=C
+export LC_ALL
 
+HOOK_DIR="${BASH_SOURCE[0]%/*}"
+# shellcheck source=lib/fail-closed.sh
+source "$HOOK_DIR/lib/fail-closed.sh"
+# shellcheck source=lib/git-command.sh
+source "$HOOK_DIR/lib/git-command.sh"
+
+hook_require_jq pre-commit-ci
 INPUT=$(cat)
-CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
+CMD=$(hook_input_field pre-commit-ci "$INPUT" '.tool_input.command // empty')
+[ -z "$CMD" ] && exit 0
 
-# git commit のみ対象（--amend や -m 問わず）
-echo "$CMD" | grep -Eq 'git[[:space:]]+commit' || exit 0
+git_calls_collect "$CMD"
 
 ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || echo .)}"
-cd "$ROOT" || exit 0
+cd "$ROOT" || { echo "[ブロック] プロジェクトディレクトリ '$ROOT' に移動できないため検査できません。" >&2; exit 2; }
 
-# ステージ済みの web/ 配下ファイル（整形対象拡張子）
-STAGED=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null | grep -E '^web/.*\.(ts|js|svelte|json|css|md)$' || true)
-[ -z "$STAGED" ] && exit 0
+WORKDIR=$(mktemp -d)
+trap 'rm -rf "$WORKDIR"' EXIT
 
-# web/ からの相対パスに変換
-REL=$(echo "$STAGED" | sed 's#^web/##')
+# git commit で値を取るオプション(次のトークンは値)
+takes_value() {
+  case "$1" in
+    --message | --file | --author | --date | --reuse-message | --reedit-message | --fixup | --squash | --template | --cleanup | --pathspec-from-file | --trailer)
+      return 0 ;;
+  esac
+  return 1
+}
 
-if ! ( cd web && echo "$REL" | xargs pnpm exec prettier --check >/tmp/prettier-check.out 2>&1 ); then
-  echo "[ブロック] 整形チェック(prettier)に失敗しました。コミット前に修正してください:" >&2
-  sed 's/^/  /' /tmp/prettier-check.out >&2
-  echo "修正: cd web && pnpm run format  /  全量検証: /ci-all（正本: .claude/rules/common/testing.md）" >&2
+fail() {
+  echo "[ブロック] $1" >&2
   exit 2
-fi
+}
+
+# NUL 区切りのパス一覧を $2 へ追記する(git の出力を quotepath の影響なしで受ける)
+git_paths() { # <出力ファイル> <git 引数...>
+  local out="$1"
+  shift
+  git "$@" >>"$out" || fail "コミット対象ファイルの取得に失敗しました(git $*)。"
+}
+
+collect_files() { # <作業ディレクトリ> <all 0|1> <pathspec...> : 結果を $WORKDIR/files に NUL 区切りで追記
+  local dir="$1" all="$2"
+  shift 2
+  local list="$WORKDIR/files"
+  git_paths "$list" -C "$dir" diff --cached --name-only -z --diff-filter=ACMR
+  if [ "$all" -eq 1 ]; then
+    git_paths "$list" -C "$dir" diff --name-only -z --diff-filter=ACMR
+  fi
+  if [ "$#" -gt 0 ]; then
+    local base=HEAD
+    git -C "$dir" rev-parse -q --verify HEAD >/dev/null 2>&1 || base=$(git -C "$dir" hash-object -t tree /dev/null)
+    git_paths "$list" -C "$dir" diff --name-only -z --diff-filter=ACMR "$base" -- "$@"
+  fi
+}
+
+# 同じコマンド内の git add が追加するファイルを $WORKDIR/added に集める
+# (PreToolUse はコマンド全体の実行前に 1 回だけ動くため、add 済みのインデックスはまだ存在しない)
+collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
+  local dir=${GIT_FIELDS[0]} nfields=${#GIT_FIELDS[@]} idx=2 arg flags i ch
+  local all=0 tracked_only=0 dry_run=0 after_dashes=0 top
+  local -a paths=()
+  while [ "$idx" -lt "$nfields" ]; do
+    arg=${GIT_FIELDS[idx]}
+    idx=$((idx + 1))
+    if [ "$after_dashes" -eq 1 ]; then paths+=("$arg"); continue; fi
+    case "$arg" in
+      --) after_dashes=1 ;;
+      --all) all=1 ;;
+      --update) tracked_only=1; all=1 ;;
+      --dry-run) dry_run=1 ;;
+      --pathspec-from-file | --chmod) idx=$((idx + 1)) ;;
+      --*) ;;
+      -?*)
+        flags=${arg#-}
+        for ((i = 0; i < ${#flags}; i++)); do
+          ch=${flags:i:1}
+          case "$ch" in
+            A) all=1 ;;
+            u) tracked_only=1; all=1 ;;
+            n) dry_run=1 ;;
+          esac
+        done
+        ;;
+      *) paths+=("$arg") ;;
+    esac
+  done
+  [ "$dry_run" -eq 0 ] || return 0
+  [ "$all" -eq 1 ] || [ "${#paths[@]}" -gt 0 ] || return 0
+  top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || return 0
+  # pathspec 無しの -A / -u はリポジトリ全体が対象
+  local base=$dir
+  if [ "${#paths[@]}" -eq 0 ]; then base=$top; fi
+  git_paths "$WORKDIR/added" -C "$base" diff --name-only -z --diff-filter=ACMR -- ${paths[@]+"${paths[@]}"}
+  if [ "$tracked_only" -eq 0 ]; then
+    git_paths "$WORKDIR/added" -C "$base" ls-files -o --exclude-standard --full-name -z -- ${paths[@]+"${paths[@]}"}
+  fi
+}
+
+# <プロジェクト dir 名> <ファイル抽出正規表現> <検査関数名>
+run_project_check() {
+  local project="$1" pattern="$2" runner="$3" top="$4"
+  local -a rel=()
+  local path
+  while IFS= read -r -d '' path; do
+    if [[ "$path" =~ $pattern ]]; then rel+=("./${path#"$project"/}"); fi
+  done <"$WORKDIR/files"
+  [ "${#rel[@]}" -gt 0 ] || return 0
+  local out="$WORKDIR/$project.out"
+  if ! (cd "$top/$project" && "$runner" "${rel[@]}") >"$out" 2>&1; then
+    echo "[ブロック] $project の検査に失敗しました。コミット前に修正してください:" >&2
+    sed 's/^/  /' "$out" >&2
+    echo "全量検証: /ci-all（正本: .claude/rules/common/testing.md）" >&2
+    exit 2
+  fi
+}
+
+check_web() { pnpm exec prettier --check "$@"; }
+check_studio() { pnpm run check; }
+
+: >"$WORKDIR/added"
+for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
+  git_call_fields "$call"
+  if [ "${GIT_FIELDS[1]-}" = add ]; then collect_added; continue; fi
+  [ "${GIT_FIELDS[1]-}" = commit ] || continue
+
+  dir=${GIT_FIELDS[0]}
+  nfields=${#GIT_FIELDS[@]}
+  all=0
+  after_dashes=0
+  pathspecs=()
+  idx=2
+  while [ "$idx" -lt "$nfields" ]; do
+    arg=${GIT_FIELDS[idx]}
+    idx=$((idx + 1))
+    if [ "$after_dashes" -eq 1 ]; then pathspecs+=("$arg"); continue; fi
+    case "$arg" in
+      --) after_dashes=1 ;;
+      --all) all=1 ;;
+      --*)
+        if [[ "$arg" != *=* ]] && takes_value "$arg"; then idx=$((idx + 1)); fi
+        ;;
+      -?*)
+        flags=${arg#-}
+        for ((i = 0; i < ${#flags}; i++)); do
+          ch=${flags:i:1}
+          case "$ch" in
+            a) all=1 ;;
+            m | F | C | c | t) if [ "$i" -eq $((${#flags} - 1)) ]; then idx=$((idx + 1)); fi; break ;;
+            u | S) break ;;
+          esac
+        done
+        ;;
+      *) pathspecs+=("$arg") ;;
+    esac
+  done
+
+  top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || continue
+  : >"$WORKDIR/files"
+  collect_files "$dir" "$all" ${pathspecs[@]+"${pathspecs[@]}"}
+  cat "$WORKDIR/added" >>"$WORKDIR/files"
+
+  run_project_check web '^web/.*\.(ts|js|svelte|json|css|md)$' check_web "$top"
+  run_project_check dbml-studio '^dbml-studio/.*\.(ts|js|svelte)$' check_studio "$top"
+done
 exit 0
