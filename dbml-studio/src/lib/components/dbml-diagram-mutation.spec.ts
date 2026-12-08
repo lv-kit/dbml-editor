@@ -778,3 +778,56 @@ describe('DBML notations other than a bare table name', () => {
 		});
 	});
 });
+
+describe('tables with the same name in different schemas', () => {
+	const dbml = [
+		'Table a.users {',
+		'  id integer [pk]',
+		'}',
+		'',
+		'Table b.users {',
+		'  id integer [pk]',
+		'}',
+		'',
+		'Table b.posts {',
+		'  id integer [pk]',
+		'  user_id integer',
+		'}',
+		'',
+		'Ref: b.posts.user_id > b.users.id',
+		''
+	].join('\n');
+
+	it('removes only the targeted schema table and the refs that point at it', () => {
+		const updated = removeTableFromDbml(dbml, { schema: 'b', table: 'users' });
+
+		expect(updated).not.toBeNull();
+		expect(updated).toContain('Table a.users');
+		expect(updated).not.toContain('Table b.users');
+		expect(updated).not.toContain('b.users.id');
+		expect(() => parseWithDbmlCore(updated!)).not.toThrow();
+	});
+
+	it('keeps both schema tables when a ref names a different schema', () => {
+		const target = {
+			fromSchema: 'b',
+			fromTable: 'posts',
+			fromField: 'user_id',
+			toSchema: 'a',
+			toTable: 'users',
+			toField: 'id'
+		};
+
+		expect(removeRefFromDbml(dbml, target)).toBeNull();
+	});
+
+	it('appends a ref that names the schema of each endpoint', () => {
+		const updated = addRefToDbml(
+			dbml,
+			{ schema: 'b', table: 'posts', field: 'id' },
+			{ schema: 'a', table: 'users', field: 'id' }
+		);
+
+		expect(updated).toContain('Ref: b.posts.id > a.users.id');
+	});
+});
