@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getContext, onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
+	import { beforeNavigate } from '$app/navigation';
 	import {
 		ArrowLeft,
 		ChevronRight,
@@ -50,9 +51,25 @@
 
 	let isOverwriting = $state(false);
 	let overwriteError = $state<string | null>(null);
+	let openError = $state<string | null>(null);
 
-	const NO_VALIDATION: ValidationResult = { valid: true, error: null };
-	let validation = $derived(fileHandle ? validateDbml(content) : NO_VALIDATION);
+	let validation = $derived<ValidationResult>(validateDbml(content));
+
+	const DISCARD_CONFIRM_MESSAGE = '未保存の変更があります。破棄して移動しますか？';
+
+	// A "leave" navigation (tab close, reload, external URL) can only be held by the browser's native prompt.
+	beforeNavigate((navigation) => {
+		if (!isEdited) return;
+		if (navigation.type === 'leave' || !confirm(DISCARD_CONFIRM_MESSAGE)) navigation.cancel();
+	});
+
+	function handleBeforeUnload(event: BeforeUnloadEvent) {
+		if (isEdited) event.preventDefault();
+	}
+
+	function describeFailure(prefix: string, error: unknown): string {
+		return `${prefix}: ${error instanceof Error ? error.message : '不明なエラー'}`;
+	}
 
 	onMount(() => {
 		shortcutLabel = saveShortcutLabel(navigator.platform);
@@ -82,14 +99,23 @@
 		const input = event.target as HTMLInputElement;
 		const file = input.files?.[0];
 		if (!file) return;
+		openError = null;
 
-		const text = await file.text();
-		content = text;
-		savedContent = project.dbmlContent;
-		hasStarted = true;
+		try {
+			const text = await file.text();
+			content = text;
+			savedContent = project.dbmlContent;
+			hasStarted = true;
+		} catch (error) {
+			openError = describeFailure('ファイルを読み込めませんでした', error);
+		} finally {
+			// Without this, choosing the same file again fires no change event and a retry is ignored.
+			input.value = '';
+		}
 	}
 
 	async function handleFileSelectWithApi() {
+		openError = null;
 		try {
 			const result = await openDbmlFile();
 			content = result.content;
@@ -98,11 +124,12 @@
 			hasStarted = true;
 		} catch (e) {
 			if (e instanceof DOMException && e.name === 'AbortError') return;
-			console.error('File open failed:', e);
+			openError = describeFailure('ファイルを開けませんでした', e);
 		}
 	}
 
 	function startNew() {
+		openError = null;
 		content = `// ${project.name}\n// 新しいDBMLスキーマを作成してください\n\nTable example {\n  id integer [primary key]\n  name varchar\n  created_at timestamp\n}\n`;
 		savedContent = project.dbmlContent;
 		hasStarted = true;
@@ -157,9 +184,7 @@
 		try {
 			await writeToFileHandle(fileHandle, content);
 		} catch (e) {
-			const message = e instanceof Error ? e.message : '不明なエラー';
-			overwriteError = `ファイル上書きに失敗しました: ${message}`;
-			console.error('ファイル上書きに失敗しました:', e);
+			overwriteError = describeFailure('ファイル上書きに失敗しました', e);
 		} finally {
 			isOverwriting = false;
 		}
@@ -175,16 +200,36 @@
 		URL.revokeObjectURL(url);
 	}
 
-	let errorMessage = $derived(saveError ?? overwriteError);
+	let errorMessage = $derived(saveError ?? overwriteError ?? openError);
 
 	function dismissError() {
 		saveError = null;
 		overwriteError = null;
+		openError = null;
 	}
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} />
+<svelte:window onkeydown={handleWindowKeydown} onbeforeunload={handleBeforeUnload} />
 <svelte:head><title>{project.name} — DBML Editor</title></svelte:head>
+
+{#snippet errorBanner()}
+	{#if errorMessage}
+		<div
+			class="flex items-center justify-between gap-4 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive"
+			role="alert"
+		>
+			<span>{errorMessage}</span>
+			<button
+				type="button"
+				onclick={dismissError}
+				class="rounded p-1 transition-colors hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				aria-label="エラーを閉じる"
+			>
+				<X class="size-4" />
+			</button>
+		</div>
+	{/if}
+{/snippet}
 
 {#if !hasStarted}
 	<div class="flex min-h-screen flex-col bg-background">
@@ -195,6 +240,8 @@
 			<span class="truncate text-sm font-medium">{project.name}</span>
 			<ThemeToggle class="ml-auto" />
 		</header>
+
+		{@render errorBanner()}
 
 		<main class="flex flex-1 items-center justify-center px-4 py-12">
 			<div class="w-full max-w-xl">
@@ -311,22 +358,7 @@
 			</div>
 		</header>
 
-		{#if errorMessage}
-			<div
-				class="flex items-center justify-between gap-4 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive"
-				role="alert"
-			>
-				<span>{errorMessage}</span>
-				<button
-					type="button"
-					onclick={dismissError}
-					class="rounded p-1 transition-colors hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-					aria-label="エラーを閉じる"
-				>
-					<X class="size-4" />
-				</button>
-			</div>
-		{/if}
+		{@render errorBanner()}
 
 		<div class="border-b border-border p-1.5 md:hidden">
 			<div

@@ -6,6 +6,16 @@ import { isFileSystemAccessSupported, openDbmlFile } from '$lib/file-system';
 import ProjectPage from './+page.svelte';
 
 vi.mock('$lib/file-system', { spy: true });
+// Outside the router, beforeNavigate never fires, so the test captures the registered callback.
+const navigationHooks = vi.hoisted(() => ({
+	beforeNavigate: null as ((navigation: FakeNavigation) => void) | null
+}));
+type FakeNavigation = { type: string; cancel: () => void };
+vi.mock('$app/navigation', () => ({
+	beforeNavigate: (callback: (navigation: FakeNavigation) => void) => {
+		navigationHooks.beforeNavigate = callback;
+	}
+}));
 // SvelteKit's deserialize needs the client app's transport decoders, which are not initialised
 // when the component is rendered in isolation. The test responses carry plain JSON data instead.
 vi.mock('$app/forms', () => ({
@@ -14,6 +24,7 @@ vi.mock('$app/forms', () => ({
 
 afterEach(() => {
 	vi.resetAllMocks();
+	navigationHooks.beforeNavigate = null;
 });
 
 type ProjectPageProps = ComponentProps<typeof ProjectPage>;
@@ -248,5 +259,158 @@ describe('/projects/[id] page', () => {
 
 		await expect.element(saveStatus()).toHaveAttribute('data-state', 'saved');
 		await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+	});
+
+	describe('unsaved edit guard', () => {
+		async function renderEditedPage() {
+			await renderProjectPage(createProject({ id: 1, dbmlContent: '' }));
+			await page.getByRole('button', { name: /新規作成/ }).click();
+			await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
+		}
+
+		function navigate(type: string) {
+			const cancel = vi.fn();
+			navigationHooks.beforeNavigate?.({ type, cancel });
+			return cancel;
+		}
+
+		it('cancels in-app navigation when the user declines to discard edits', async () => {
+			await renderEditedPage();
+			const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+			onTestFinished(() => confirmSpy.mockRestore());
+
+			const cancel = navigate('link');
+
+			expect(confirmSpy).toHaveBeenCalledOnce();
+			expect(cancel).toHaveBeenCalledOnce();
+		});
+
+		it('lets in-app navigation continue when the user accepts discarding edits', async () => {
+			await renderEditedPage();
+			const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+			onTestFinished(() => confirmSpy.mockRestore());
+
+			const cancel = navigate('goto');
+
+			expect(confirmSpy).toHaveBeenCalledOnce();
+			expect(cancel).not.toHaveBeenCalled();
+		});
+
+		it('does not ask for confirmation when nothing is edited', async () => {
+			await renderProjectPage(
+				createProject({ id: 1, dbmlContent: 'Table saved {\n  id integer\n}\n' })
+			);
+			const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+			onTestFinished(() => confirmSpy.mockRestore());
+
+			const cancel = navigate('link');
+
+			expect(confirmSpy).not.toHaveBeenCalled();
+			expect(cancel).not.toHaveBeenCalled();
+		});
+
+		it('triggers the native prompt when leaving the page with unsaved edits', async () => {
+			await renderEditedPage();
+			const confirmSpy = vi.spyOn(window, 'confirm');
+			onTestFinished(() => confirmSpy.mockRestore());
+
+			const cancel = navigate('leave');
+
+			expect(cancel).toHaveBeenCalledOnce();
+			expect(confirmSpy).not.toHaveBeenCalled();
+		});
+
+		it('prevents unload only while edits are unsaved', async () => {
+			await renderProjectPage(
+				createProject({ id: 1, dbmlContent: 'Table saved {\n  id integer\n}\n' })
+			);
+			const cleanEvent = new Event('beforeunload', { cancelable: true });
+			window.dispatchEvent(cleanEvent);
+			expect(cleanEvent.defaultPrevented).toBe(false);
+
+			const editor = page.getByRole('textbox', { name: 'DBMLコード' });
+			await editor.click();
+			await userEvent.keyboard('{Control>}{End}{/Control}// edit{Escape}');
+			await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
+
+			const editedEvent = new Event('beforeunload', { cancelable: true });
+			window.dispatchEvent(editedEvent);
+			expect(editedEvent.defaultPrevented).toBe(true);
+		});
+	});
+
+	describe('DBML validation', () => {
+		it('shows the syntax error badge for broken DBML without a local file handle', async () => {
+			await renderProjectPage(createProject({ id: 1, dbmlContent: 'Table broken {' }));
+
+			await expect.element(page.getByText('DBMLエラー')).toBeVisible();
+		});
+
+		it('hides the syntax error badge for valid DBML', async () => {
+			await renderProjectPage(
+				createProject({ id: 1, dbmlContent: 'Table fine {\n  id integer\n}\n' })
+			);
+
+			await expect.element(saveStatus()).toBeVisible();
+			await expect.element(page.getByText('DBMLエラー')).not.toBeInTheDocument();
+		});
+	});
+
+	describe('opening a local file', () => {
+		it('shows the reason when the File System Access API fails to open a file', async () => {
+			vi.mocked(isFileSystemAccessSupported).mockReturnValue(true);
+			vi.mocked(openDbmlFile).mockRejectedValue(new Error('permission denied'));
+			await renderProjectPage(createProject({ id: 1, dbmlContent: '' }));
+
+			await page.getByRole('button', { name: /ファイルを開く/ }).click();
+
+			await expect
+				.element(page.getByRole('alert'))
+				.toHaveTextContent('ファイルを開けませんでした: permission denied');
+			await expect.element(page.getByRole('button', { name: /新規作成/ })).toBeVisible();
+		});
+
+		it('clears the open error once a new schema is started', async () => {
+			vi.mocked(isFileSystemAccessSupported).mockReturnValue(true);
+			vi.mocked(openDbmlFile).mockRejectedValue(new Error('permission denied'));
+			await renderProjectPage(createProject({ id: 1, dbmlContent: '' }));
+			await page.getByRole('button', { name: /ファイルを開く/ }).click();
+			await expect.element(page.getByRole('alert')).toBeVisible();
+
+			await page.getByRole('button', { name: /新規作成/ }).click();
+
+			await expect.element(saveStatus()).toBeVisible();
+			await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+		});
+
+		it('stays silent when the user cancels the file picker', async () => {
+			vi.mocked(isFileSystemAccessSupported).mockReturnValue(true);
+			vi.mocked(openDbmlFile).mockRejectedValue(new DOMException('cancelled', 'AbortError'));
+			await renderProjectPage(createProject({ id: 1, dbmlContent: '' }));
+
+			await page.getByRole('button', { name: /ファイルを開く/ }).click();
+
+			await expect.element(page.getByRole('button', { name: /新規作成/ })).toBeVisible();
+			await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+		});
+
+		it('shows the reason when reading a file chosen through the input fails', async () => {
+			vi.mocked(isFileSystemAccessSupported).mockReturnValue(false);
+			const readSpy = vi.spyOn(Blob.prototype, 'text').mockRejectedValue(new Error('read failed'));
+			onTestFinished(() => readSpy.mockRestore());
+			await renderProjectPage(createProject({ id: 1, dbmlContent: '' }));
+
+			const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+			const transfer = new DataTransfer();
+			transfer.items.add(new File(['Table a {}'], 'a.dbml'));
+			if (input) input.files = transfer.files;
+			input?.dispatchEvent(new Event('change', { bubbles: true }));
+
+			await expect
+				.element(page.getByRole('alert'))
+				.toHaveTextContent('ファイルを読み込めませんでした: read failed');
+			// Clearing the value lets the user pick the same file again and fire another change event.
+			expect(input?.value).toBe('');
+		});
 	});
 });
