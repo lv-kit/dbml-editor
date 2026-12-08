@@ -33,6 +33,14 @@ export interface ParsedDiagram {
 
 export type TablePositions = Record<string, { x: number; y: number }>;
 
+/**
+ * Identifies a table across schemas; used as the key of `TablePositions`. Quoted names may contain
+ * dots, so the parts are not joined with a separator that could also appear inside them.
+ */
+export function tableKey(schema: string, name: string): string {
+	return JSON.stringify([schema, name]);
+}
+
 const COLORS = [
 	'#3498db',
 	'#2ecc71',
@@ -105,7 +113,7 @@ export function parseDbmlDiagram(dbml: string, tablePositions: TablePositions): 
 				name: table.name,
 				note: table.note,
 				fieldCount: table.fields.length,
-				position: tablePositions[table.name]
+				position: tablePositions[tableKey(table.schema, table.name)]
 			}))
 		);
 

@@ -4,11 +4,13 @@
 	import {
 		keepLastValidDiagram,
 		parseDbmlDiagram,
+		tableKey,
 		type DiagramRef,
 		type DiagramTable,
 		type ParsedDiagram
 	} from './dbml-diagram-parser';
 	import {
+		DEFAULT_SCHEMA_NAME,
 		addRefToDbml,
 		removeFieldFromDbml,
 		removeRefFromDbml,
@@ -72,8 +74,13 @@
 		parsed = keepLastValidDiagram(nextParsed, lastValidParsed);
 	});
 
-	function getTableByName(name: string): DiagramTable | undefined {
-		return parsed.tables.find((t) => t.name === name);
+	function getTableById(tableId: string): DiagramTable | undefined {
+		return parsed.tables.find((table) => tableKey(table.schema, table.name) === tableId);
+	}
+
+	// Tables in the default schema keep their bare name so labels stay short.
+	function tableLabel(schema: string, name: string): string {
+		return schema === DEFAULT_SCHEMA_NAME ? name : `${schema}.${name}`;
 	}
 
 	function getFieldY(table: DiagramTable, fieldName: string): number {
@@ -108,8 +115,8 @@
 	}
 
 	function computeRefPath(ref: DiagramRef): string | null {
-		const fromTable = getTableByName(ref.fromTable);
-		const toTable = getTableByName(ref.toTable);
+		const fromTable = getTableById(tableKey(ref.fromSchema, ref.fromTable));
+		const toTable = getTableById(tableKey(ref.toSchema, ref.toTable));
 		if (!fromTable || !toTable) return null;
 
 		const fromY = getFieldY(fromTable, ref.fromField);
@@ -162,11 +169,16 @@
 	// Unified selection state
 	type Selection =
 		| { type: 'ref'; ref: DiagramRef }
-		| { type: 'table'; tableName: string }
-		| { type: 'field'; tableName: string; fieldName: string }
+		| { type: 'table'; tableId: string }
+		| { type: 'field'; tableId: string; fieldName: string }
 		| null;
 
 	let selection = $state<Selection>(null);
+	let selectedLabel = $derived.by(() => {
+		if (selection?.type !== 'table') return '';
+		const table = getTableById(selection.tableId);
+		return table ? tableLabel(table.schema, table.name) : '';
+	});
 
 	// Highlight field under cursor during connection
 	let hoveredField = $state<{ table: string; field: string } | null>(null);
@@ -357,11 +369,11 @@
 
 	function handleMouseUp(e: MouseEvent) {
 		if (draggingTable) {
-			const tableName = draggingTable;
+			const tableId = draggingTable;
 			draggingTable = null;
 			if (!hasDragged) {
 				// Click on table header → select table
-				selection = { type: 'table', tableName };
+				selection = { type: 'table', tableId };
 				containerEl?.focus();
 			}
 			mouseDownPos = null;
@@ -374,7 +386,7 @@
 			connecting = null;
 			if (!hasDragged) {
 				// Click on field → select field
-				selection = { type: 'field', tableName: source.table, fieldName: source.field };
+				selection = { type: 'field', tableId: source.table, fieldName: source.field };
 				containerEl?.focus();
 			} else {
 				// Dragged → try to create ref
@@ -394,25 +406,25 @@
 		hasDragged = false;
 	}
 
-	function handleTableHeaderMouseDown(e: MouseEvent, tableName: string) {
+	function handleTableHeaderMouseDown(e: MouseEvent, tableId: string) {
 		if (e.button !== 0 || e.shiftKey) return;
 		e.stopPropagation();
 		mouseDownPos = { x: e.clientX, y: e.clientY };
 		hasDragged = false;
-		const table = getTableByName(tableName);
+		const table = getTableById(tableId);
 		if (!table) return;
 
 		const svgPos = clientToSvg(e.clientX, e.clientY);
 		dragOffset = { x: svgPos.x - table.x, y: svgPos.y - table.y };
-		draggingTable = tableName;
+		draggingTable = tableId;
 	}
 
-	function handleFieldMouseDown(e: MouseEvent, tableName: string, fieldName: string) {
+	function handleFieldMouseDown(e: MouseEvent, tableId: string, fieldName: string) {
 		if (e.button !== 0 || e.shiftKey) return;
 		e.stopPropagation();
 		mouseDownPos = { x: e.clientX, y: e.clientY };
 		hasDragged = false;
-		connecting = { table: tableName, field: fieldName };
+		connecting = { table: tableId, field: fieldName };
 		connectMousePos = clientToSvg(e.clientX, e.clientY);
 	}
 
@@ -426,7 +438,7 @@
 			if (relY < 0 || relY > table.fields.length * ROW_HEIGHT) continue;
 			const fieldIndex = Math.floor(relY / ROW_HEIGHT);
 			if (fieldIndex >= 0 && fieldIndex < table.fields.length) {
-				return { table: table.name, field: table.fields[fieldIndex].name };
+				return { table: tableKey(table.schema, table.name), field: table.fields[fieldIndex].name };
 			}
 		}
 		return null;
@@ -444,8 +456,8 @@
 	}
 
 	function addRef(fromTable: string, fromField: string, toTable: string, toField: string) {
-		const from = getTableByName(fromTable);
-		const to = getTableByName(toTable);
+		const from = getTableById(fromTable);
+		const to = getTableById(toTable);
 		const updated =
 			from && to
 				? addRefToDbml(
@@ -459,7 +471,7 @@
 
 	function getConnectingLinePath(): string | null {
 		if (!connecting || !hasDragged) return null;
-		const table = getTableByName(connecting.table);
+		const table = getTableById(connecting.table);
 		if (!table) return null;
 
 		const fromY = getFieldY(table, connecting.field);
@@ -486,20 +498,20 @@
 		}
 	}
 
-	function removeTable(tableName: string) {
-		const table = getTableByName(tableName);
+	function removeTable(tableId: string) {
+		const table = getTableById(tableId);
 		const updated = table
 			? removeTableFromDbml(dbml, { schema: table.schema, table: table.name })
 			: null;
 		if (applyMutation(updated, DELETE_FAILED_MESSAGE)) {
-			const { [tableName]: _, ...rest } = tablePositions;
+			const { [tableId]: _, ...rest } = tablePositions;
 			tablePositions = rest;
 			selection = null;
 		}
 	}
 
-	function removeField(tableName: string, fieldName: string) {
-		const table = getTableByName(tableName);
+	function removeField(tableId: string, fieldName: string) {
+		const table = getTableById(tableId);
 		const updated = table
 			? removeFieldFromDbml(dbml, { schema: table.schema, table: table.name }, fieldName)
 			: null;
@@ -515,9 +527,11 @@
 			const navigationKeys = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'];
 			if (navigationKeys.includes(e.key)) {
 				e.preventDefault();
-				const selectedTableName = selection?.type === 'table' ? selection.tableName : null;
-				const currentIndex = selectedTableName
-					? parsed.tables.findIndex((table) => table.name === selectedTableName)
+				const selectedTableId = selection?.type === 'table' ? selection.tableId : null;
+				const currentIndex = selectedTableId
+					? parsed.tables.findIndex(
+							(table) => tableKey(table.schema, table.name) === selectedTableId
+						)
 					: -1;
 				const direction = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
 				const nextIndex =
@@ -526,7 +540,8 @@
 						: e.key === 'End'
 							? parsed.tables.length - 1
 							: (currentIndex + direction + parsed.tables.length) % parsed.tables.length;
-				selection = { type: 'table', tableName: parsed.tables[nextIndex].name };
+				const nextTable = parsed.tables[nextIndex];
+				selection = { type: 'table', tableId: tableKey(nextTable.schema, nextTable.name) };
 			}
 		}
 		const diagramHasFocus = containerEl?.contains(document.activeElement) === true;
@@ -536,9 +551,9 @@
 			if (selection.type === 'ref') {
 				removeRef(selection.ref);
 			} else if (selection.type === 'table') {
-				removeTable(selection.tableName);
+				removeTable(selection.tableId);
 			} else if (selection.type === 'field') {
-				removeField(selection.tableName, selection.fieldName);
+				removeField(selection.tableId, selection.fieldName);
 			}
 		}
 		if (diagramHasFocus && e.key === 'Escape') {
@@ -547,18 +562,18 @@
 		}
 	}
 
-	function handleFieldMouseEnter(tableName: string, fieldName: string) {
-		if (connecting && (tableName !== connecting.table || fieldName !== connecting.field)) {
-			hoveredField = { table: tableName, field: fieldName };
+	function handleFieldMouseEnter(tableId: string, fieldName: string) {
+		if (connecting && (tableId !== connecting.table || fieldName !== connecting.field)) {
+			hoveredField = { table: tableId, field: fieldName };
 		}
 		// Show note tooltip
-		const table = getTableByName(tableName);
+		const table = getTableById(tableId);
 		if (!table) return;
 		const field = table.fields.find((f) => f.name === fieldName);
 		if (field && field.note) {
 			const fy = getFieldY(table, fieldName);
 			noteTooltip = {
-				table: tableName,
+				table: tableId,
 				field: fieldName,
 				fieldType: field.type,
 				note: field.note,
@@ -600,7 +615,7 @@
 		矢印キーでテーブルを選択し、Deleteで削除、Escapeで選択解除できます。
 	</p>
 	<p class="sr-only" aria-live="polite">
-		{selection?.type === 'table' ? `選択中: ${selection.tableName}` : ''}
+		{selection?.type === 'table' ? `選択中: ${selectedLabel}` : ''}
 	</p>
 	{#if mutationErrorMessage}
 		<div
@@ -653,10 +668,13 @@
 			<!-- Relationship lines -->
 			{#each parsed.refs as ref}
 				{@const path = computeRefPath(ref)}
+				{@const refId = `${tableLabel(ref.fromSchema, ref.fromTable)}.${ref.fromField}-${tableLabel(ref.toSchema, ref.toTable)}.${ref.toField}`}
 				{@const isSelected =
 					selection?.type === 'ref' &&
+					selection.ref.fromSchema === ref.fromSchema &&
 					selection.ref.fromTable === ref.fromTable &&
 					selection.ref.fromField === ref.fromField &&
+					selection.ref.toSchema === ref.toSchema &&
 					selection.ref.toTable === ref.toTable &&
 					selection.ref.toField === ref.toField}
 				{#if path}
@@ -664,6 +682,7 @@
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<path
 						d={path}
+						data-testid={`ref-hit-${refId}`}
 						fill="none"
 						stroke="transparent"
 						stroke-width="12"
@@ -673,6 +692,7 @@
 					<!-- Visible line -->
 					<path
 						d={path}
+						data-testid={`ref-line-${refId}`}
 						fill="none"
 						stroke={isSelected ? colors.selection : colors.refLine}
 						stroke-width={isSelected ? 2.5 : 1.5}
@@ -697,7 +717,9 @@
 
 			<!-- Tables -->
 			{#each parsed.tables as table, tableIndex}
-				{@const isTableSelected = selection?.type === 'table' && selection.tableName === table.name}
+				{@const tableId = tableKey(table.schema, table.name)}
+				{@const label = tableLabel(table.schema, table.name)}
+				{@const isTableSelected = selection?.type === 'table' && selection.tableId === tableId}
 				<g>
 					<!-- Shadow -->
 					<rect
@@ -719,10 +741,10 @@
 						fill={colors.tableBg}
 						stroke={isTableSelected
 							? colors.selection
-							: draggingTable === table.name && hasDragged
+							: draggingTable === tableId && hasDragged
 								? colors.selection
 								: colors.tableBorder}
-						stroke-width={isTableSelected || (draggingTable === table.name && hasDragged) ? 2 : 1}
+						stroke-width={isTableSelected || (draggingTable === tableId && hasDragged) ? 2 : 1}
 					/>
 
 					<!-- Header (draggable / clickable for selection) -->
@@ -738,7 +760,8 @@
 							height={HEADER_HEIGHT}
 							fill={colors.tableHeaderBg}
 							style="cursor: grab"
-							onmousedown={(e) => handleTableHeaderMouseDown(e, table.name)}
+							data-testid={`table-header-${label}`}
+							onmousedown={(e) => handleTableHeaderMouseDown(e, tableId)}
 						/>
 						<rect
 							x={table.x}
@@ -775,12 +798,12 @@
 					{#each table.fields as field, i}
 						{@const fy = table.y + HEADER_HEIGHT + i * ROW_HEIGHT}
 						{@const isHovered =
-							hoveredField?.table === table.name && hoveredField?.field === field.name}
+							hoveredField?.table === tableId && hoveredField?.field === field.name}
 						{@const isConnectSource =
-							connecting?.table === table.name && connecting?.field === field.name}
+							connecting?.table === tableId && connecting?.field === field.name}
 						{@const isFieldSelected =
 							selection?.type === 'field' &&
-							selection.tableName === table.name &&
+							selection.tableId === tableId &&
 							selection.fieldName === field.name}
 
 						<!-- Hit area for connection / selection -->
@@ -790,7 +813,7 @@
 							y={fy}
 							width={table.width}
 							height={ROW_HEIGHT}
-							data-testid={`field-row-${table.name}-${field.name}`}
+							data-testid={`field-row-${label}-${field.name}`}
 							fill={isFieldSelected
 								? 'rgba(59, 130, 246, 0.18)'
 								: isHovered
@@ -799,8 +822,8 @@
 										? 'rgba(59, 130, 246, 0.05)'
 										: 'transparent'}
 							style="cursor: {connecting && hasDragged ? 'crosshair' : 'pointer'}"
-							onmousedown={(e) => handleFieldMouseDown(e, table.name, field.name)}
-							onmouseenter={() => handleFieldMouseEnter(table.name, field.name)}
+							onmousedown={(e) => handleFieldMouseDown(e, tableId, field.name)}
+							onmouseenter={() => handleFieldMouseEnter(tableId, field.name)}
 							onmouseleave={handleFieldMouseLeave}
 						/>
 
