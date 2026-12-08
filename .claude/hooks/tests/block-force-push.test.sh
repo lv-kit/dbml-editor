@@ -106,6 +106,14 @@ check_within $H 2 $'printf \'%*s\' 99999999 x | bash; git push -f origin main' 3
 check_within $H 2 $'printf \'%.99999999f\' 1 | bash; git push -f origin main' 3
 check_within $H 2 $'printf \'git push -f origin main%999999999s\' x | bash' 3
 check $H 2 $'printf \'git push -f origin%5s\' main | bash'
+# * に渡す幅・精度の引数が 16 進・符号付き・先頭空白でも、巨大な幅で hook が止まらず、後続の行を見失わない
+check_within $H 2 $'printf \'%*s\\ngit push -f origin main\\n\' 0x8000000 x | bash' 3
+check_within $H 2 $'printf \'%*s\\ngit push -f origin main\\n\' +9999999 x | bash' 3
+check_within $H 2 $'printf \'%*s\\ngit push -f origin main\\n\' " 99999999" x | bash' 3
+check_within $H 2 $'printf \'%*s\\ngit push -f origin main\\n\' 0777777777 x | bash' 3
+check_within $H 2 $'printf \'%.*f\\ngit push -f origin main\\n\' 0x7FFFFFFF 1 | bash' 3
+check_within $H 2 $'printf \'%-*s\\ngit push -f origin main\\n\' -0x8000000 x | bash' 3
+check_within $H 2 $'printf \'%*s%*s\\ngit push -f origin main\\n\' 0x8000000 x 0x8000000 y | bash' 3
 check $H 0 $'printf \'git push -%5s origin main\' f | bash'
 
 # 前段のラッパー・予約語・グループ・printf --

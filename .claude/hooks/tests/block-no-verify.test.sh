@@ -92,6 +92,8 @@ check $H 0 'git config list && git commit -m x'
 check $H 0 'git config --unset core.hooksPath && git commit -m x'
 check $H 2 $'command printf \'git commit -n -m x\' | bash'
 check_within $H 2 $'printf \'%50000d\' 1 | bash; git commit -n -m x' 3
+check_within $H 2 $'printf \'%*s\\ngit commit -n -m x\\n\' 0x8000000 y | bash' 3
+check_within $H 2 $'printf \'%*s\\ngit commit --no-verify -m x\\n\' +9999999 y | bash' 3
 
 check_fail_closed_without_jq $H
 

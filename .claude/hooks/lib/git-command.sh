@@ -270,12 +270,16 @@ _gc_printf_expand() { # <書式> <引数...>
   local format="$1" arg
   local -a args=()
   shift
-  local wide='(%[^a-zA-Z%]*)[0-9]{4,}' number='^-?[0-9]{4,}$'
+  local wide='(%[^a-zA-Z%]*)[0-9]{4,}' number='^[[:space:]]*[-+]?([0-9]+|0[xX][0-9a-fA-F]+)[[:space:]]*$' count=0
   while [[ "$format" =~ $wide ]]; do
     format=${format/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]}1"}
   done
+  # * は幅・精度を引数から取る。10 進・16 進・符号付き・先頭空白など形式を問わず、数値風の引数はすべて 1 にする
+  # (書式は引数を使い切るまで繰り返されるので、引数の数にも上限を設ける)
   for arg in "$@"; do
-    if [[ "$arg" =~ $number ]]; then args+=(1); else args+=("$arg"); fi
+    count=$((count + 1))
+    if [ "$count" -gt 200 ]; then break; fi
+    if [[ "$format" == *"*"* ]] && [[ "$arg" =~ $number ]]; then args+=(1); else args+=("$arg"); fi
   done
   if [ "${#args[@]}" -gt 0 ]; then
     printf -v _GC_PRINTF_OUT -- "$format" "${args[@]}" 2>/dev/null
