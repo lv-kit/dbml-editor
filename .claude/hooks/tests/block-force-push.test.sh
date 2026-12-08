@@ -204,6 +204,30 @@ check $H 2 $'env -S\'git push -f origin main\''
 check $H 2 $'env --split-string=\'git push -f origin main\''
 check $H 0 'sudo -Eu root git status'
 
+# H1: -c の文字列の単語判定は、単語の境界で行う(hash の sh、category の cat などで誤ブロックしない)
+check $H 0 $'git log | bash -c \'grep hash\''
+check $H 0 $'git log --oneline | bash -c \'grep -i refresh\''
+check $H 0 $'git log | bash -c \'grep -i category\''
+check $H 0 $'npm ls | bash -c \'grep -i threads\''
+check $H 0 $'git log | bash -c \'wc -l > /tmp/push.txt\''
+check $H 0 $'git log | sh -c \'grep -c fish\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'/bin/sh\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'cat | sh\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'exec bash\''
+
+# H3: ( ... ) の後にリダイレクトを挟んでも、パイプ前段の中身は再現できない
+check $H 2 $'(echo \'git push -f origin main\'; echo hi) 2>&1 | bash'
+check $H 2 $'(echo \'git push -f origin main\'; echo hi) 2>/dev/null | bash'
+check $H 2 $'(echo \'git push -f origin main\'; echo hi) </dev/null | bash'
+check $H 2 $'(echo \'git push -f origin main\'; echo hi) >&1 | bash'
+check $H 0 $'(date) 2>&1 | head'
+check $H 0 $'(date); echo hi | bash'
+
+# H5: exec の結合フラグ(-ca / -cla)
+check $H 2 'exec -ca foo git push -f origin main'
+check $H 2 'exec -cla foo git push -f origin main'
+check $H 0 'exec -ca foo git status'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'

@@ -161,6 +161,7 @@ _gc_tokenize() {
         ;;
       $'\n')
         _gc_flush_seg
+        pipe_opaque=0
         i=$((i + 1))
         while [ -n "$heredocs" ]; do
           body=${heredocs%%"$GIT_CALL_SEP"*}
@@ -191,10 +192,11 @@ _gc_tokenize() {
           fi
           pipe_opaque=0
         elif [ "$c" = ")" ]; then
-          # ( ... ) や $( ... ) の直後が単独の | なら、パイプ前段の中身は再現できない
-          look=$((i + 1))
-          while [ "${s:look:1}" = " " ] || [ "${s:look:1}" = $'\t' ]; do look=$((look + 1)); done
-          if [ "${s:look:1}" = "|" ] && [ "${s:look+1:1}" != "|" ]; then pipe_opaque=1; fi
+          # ( ... ) や $( ... ) の後ろ(リダイレクトを挟んでもよい)から単独の | までは、パイプ前段の中身を再現できない
+          pipe_opaque=1
+        else
+          # 次のコマンドへ進む区切り(; & ( バッククォート)では、opaque を解除する
+          pipe_opaque=0
         fi
         i=$((i + 1))
         ;;
@@ -275,6 +277,7 @@ _gc_command_start() {
         while [ "$k" -lt "$nt" ]; do
           case "${toks[k]}" in
             -a) if [ "$t" = exec ]; then k=$((k + 2)); else k=$((k + 1)); fi ;;
+            -[A-Za-z]*a) if [ "$t" = exec ]; then k=$((k + 2)); else k=$((k + 1)); fi ;;
             -?* | --) k=$((k + 1)) ;;
             *) break ;;
           esac
@@ -350,7 +353,8 @@ _gc_skip_wrapper_options() { # <ラッパー名>
 _GC_PIPE_TEXT=""
 _GC_PIPE_CONTINUE=0
 # -c の文字列が、受け取った標準入力を使いうる形(シェル・source・eval・cat・read・/dev/stdin・{}・. など)かを判定する正規表現
-_GC_STDIN_USE_RE='(bash|sh|zsh|dash|ksh|source|eval|exec|cat|read)|/dev/(stdin|fd)|/proc/|[{][}]|(^|[[:space:]])[.][[:space:]]|[$][@*]'
+# (シェル名などは単語の境界で判定する。hash の sh や category の cat には一致させない)
+_GC_STDIN_USE_RE='(^|[^[:alnum:]_.-])(bash|sh|zsh|dash|ksh|source|eval|exec|cat|read)($|[^[:alnum:]_-])|/dev/(stdin|fd)|/proc/|[{][}]|(^|[[:space:]])[.][[:space:]]|[$][@*]'
 _gc_pipe_source_text() { # <セグメント番号> (呼び出し元の segs / stdins を参照する)
   local idx="$1" first_token j text="" out nt
   local -a toks=()

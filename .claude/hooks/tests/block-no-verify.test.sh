@@ -130,6 +130,13 @@ check $H 2 $'(echo \'git commit -n -m x\'; echo hi) | bash'
 check $H 2 'sudo -Eu root git commit -n -m x'
 check $H 2 $'env -S \'git commit --no-verify -m x\''
 
+# H1 / H3 / H5(block-no-verify 側)
+check $H 0 $'git log | bash -c \'grep hash\''
+check $H 0 $'git log | sh -c \'grep -c fish\''
+check $H 2 $'(echo \'git commit -n -m x\'; echo hi) 2>&1 | bash'
+check $H 2 $'(echo \'git commit -n -m x\'; echo hi) >/dev/stdout | sh'
+check $H 2 'exec -ca foo git commit -n -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'
