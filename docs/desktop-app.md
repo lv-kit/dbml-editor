@@ -12,7 +12,7 @@
 | フロントエンド | `@sveltejs/adapter-static`（`fallback: index.html`）、`ssr = false` の SPA |
 | 開発 URL | `http://localhost:1420` |
 | ビルド出力 | `../build` を `frontendDist` として参照 |
-| CSP | 未設定（`null`） |
+| CSP | 設定済み（下記「CSP」節） |
 
 Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `process` / `updater` プラグインを登録するだけで、独自コマンドは実装していない。`process` と `updater` はデスクトップのみ登録する。
 
@@ -23,10 +23,16 @@ Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `process` / `updater` 
 - `core:default`
 - `core:window:allow-destroy`（未保存確認を経てウィンドウを閉じるため）
 - `dialog:default`
-- `fs:default`, `fs:allow-read-text-file`, `fs:allow-write-text-file`
+- `fs:allow-read-text-file`, `fs:allow-write-text-file`
 - `updater:default`, `process:allow-restart`（アップデートの確認とインストール後の再起動）
 
-ファイルシステムへのアクセスはテキストファイルの読み書きに限定されている。
+ファイルシステムへのアクセスはテキストファイルの読み書きに限定する。`fs:default` と `fs:scope` は付与しない。読み書きできるパスは、dialog plugin の `open` / `save` が選択パスを fs スコープへ動的に追加したものだけで、再起動すると消える。
+
+### CSP（`tauri.conf.json` の `app.security`）
+
+- 本番（`csp`）: `default-src 'self'`、`script-src 'self'`、`style-src 'self' 'unsafe-inline'`（CodeMirror が style 要素を挿入するため）、`img-src 'self' data: blob:`、`font-src 'self' data:`、`connect-src 'self' ipc: http://ipc.localhost`、`object-src 'none'`、`base-uri 'self'`、`form-action 'none'`、`frame-ancestors 'none'`。ビルド時に Tauri がインラインスクリプトのハッシュを追加する。
+- 開発（`devCsp`）: Vite / SvelteKit の開発サーバ用に `script-src` へ `'unsafe-inline'`、`connect-src` へ `ws://localhost:1420` / `ws://localhost:1421`（HMR）を追加する。
+- 更新の確認とダウンロードは Rust 側（updater plugin）が行うため、WebView の `connect-src` に外部ホストは含めない。
 
 ## 画面
 
@@ -129,4 +135,4 @@ Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `process` / `updater` 
 
 ## 検証
 
-`pnpm run check`（`svelte-kit sync` + `svelte-check`）、`pnpm run test`（Vitest）。ユニットテストは `dbml-validator` / `file-system` / `unsaved-changes` / `updater` / `i18n` / `theme` / `dbml-diagram-parser` / `dbml-diagram-layout` に存在する。
+`pnpm run check`（`svelte-kit sync` + `svelte-check`）、`pnpm run test`（Vitest）。ユニットテストは `dbml-validator` / `tauri-security`（CSP と fs 権限の設定検査）/ `file-system` / `unsaved-changes` / `updater` / `i18n` / `theme` / `dbml-diagram-parser` / `dbml-diagram-layout` に存在する。
