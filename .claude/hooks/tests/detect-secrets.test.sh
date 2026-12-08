@@ -1,6 +1,7 @@
 #!/bin/bash
 source "$(dirname "$0")/helpers.sh"
 H=detect-secrets
+export CLAUDE_PROJECT_DIR=/repo
 
 # secret_check <期待 rc> <ファイル名> <内容>
 secret_check() {
@@ -60,6 +61,16 @@ secret_check 2 .env 'SESSION_SECRET=kXqPzWmVbN.rTyUiOpLkJ'
 secret_check 2 a.sh 'export API_TOKEN=Abc.DefGhiJkl'
 secret_check 2 .env 'API_TOKEN=ghp_abc123.def456ghi789'
 
+# # は直前が空白のときだけコメント。値の途中の # は値の一部
+secret_check 2 .env 'DB_TOKEN=abc#defghijklm'
+secret_check 0 .env 'DB_TOKEN=short # abcdefghijkl'
+secret_check 2 .env 'DB_TOKEN=abcdefghijkl # real value then comment'
+
+# CI 式の接頭辞でも、参照に見えない実値は許可しない
+secret_check 2 .env 'SESSION_SECRET=env.0123456789abcdef0123'
+secret_check 2 .env 'API_TOKEN=steps.deadbeefcafebabe01'
+secret_check 0 .env 'HAS_RELEASE_TOKEN=env.RELEASE_TOKEN'
+
 # 許可する: UI ラベル・i18n(値が自然言語)
 secret_check 0 messages/en.ts 'password: "Password",'
 secret_check 0 messages/en.ts '"password": "Enter your password",'
@@ -81,6 +92,10 @@ secret_check 0 README.md 'password = "hunter2hunter2"'
 # hook 自身のテストは fixture を含むため対象外。ただしトラバーサルや類似パスは除外しない
 FIXTURE='const password = "hunter2hunter2";'
 secret_check 0 .claude/hooks/tests/x.test.sh "$FIXTURE"
+secret_check 2 web/src/.claude/hooks/tests/evil.ts "$FIXTURE"
+secret_check 2 /repo/web/src/.claude/hooks/tests/evil.ts "$FIXTURE"
+secret_check 2 /other/.claude/hooks/tests/x.test.sh "$FIXTURE"
+secret_check 2 .claude/hooks/tests/../../web/a.ts "$FIXTURE"
 secret_check 0 /repo/.claude/hooks/tests/x.test.sh "$FIXTURE"
 secret_check 2 /repo/.claude/hooks/tests/../../../web/src/a.ts "$FIXTURE"
 secret_check 2 /repo/.claude/hooks/x.sh "$FIXTURE"

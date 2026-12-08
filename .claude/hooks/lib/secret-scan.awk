@@ -12,17 +12,21 @@ BEGIN {
   keyword = "(password|passwd|api[_-]?key|secret|token|private[_-]?key)([_-]?(key|value))?"
   quoted_re = keyword quote "?[ \t]*(=>|:=|=|:)[ \t]*" quote
   env_re = "^[ \t]*(-[ \t]+)?(export[ \t]+)?[a-z0-9_.-]*" keyword "[a-z0-9_]*="
-  env_value_re = "^[A-Za-z0-9+/_=.~-]+$"
+  env_value_re = "^[A-Za-z0-9+/_=.~#-]+$"
 }
 
 # 値がプレースホルダ・環境変数参照・UI ラベルなど、秘密ではないと判断できるか
-function benign(value,   lowered) {
+function benign(value,   lowered, reference) {
   lowered = tolower(value)
   if (value ~ /^\$/) return 1
   if (index(value, "${") > 0) return 1
   if (index(lowered, "process.env") > 0 || index(lowered, "import.meta.env") > 0) return 1
   if (index(lowered, "$env") > 0 || index(lowered, "getenv") > 0 || index(lowered, "os.environ") > 0) return 1
-  if (lowered ~ /^(secrets|vars|env|github|inputs|matrix|needs|steps)\.[a-z0-9_.-]+$/) return 1
+  if (lowered ~ /^(secrets|vars|env|github|inputs|matrix|needs|steps)\./) {
+    # CI の式コンテキスト参照。識別子らしい名前だけを参照とみなし、16 文字以上の 16 進文字列は実値として扱う
+    reference = substr(lowered, index(lowered, ".") + 1)
+    if (reference ~ /^[a-z_][a-z0-9_.-]*$/ && !(length(reference) >= 16 && reference ~ /^[0-9a-f]+$/)) return 1
+  }
   if (value ~ /^<.*>$/) return 1
   if (value ~ /^\{\{.*\}\}$/) return 1
   if (lowered ~ /^[x*._-]+$/) return 1
@@ -71,7 +75,8 @@ function report(line_number, key) {
     match(low, env_re)
     value = substr($0, RSTART + RLENGTH)
     if (substr(value, 1, 1) != "=") {
-      sub(/[ \t#].*$/, "", value)
+      # 空白以降はコメントや後続の引数。# は直前が空白のときだけコメントなので、値の途中の # は値に含める
+      sub(/[ \t].*$/, "", value)
       if (length(value) >= 8 && value ~ env_value_re && value !~ /^[0-9]+$/ && !benign(value)) report(NR, key)
     }
   }

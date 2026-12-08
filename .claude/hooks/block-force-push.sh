@@ -111,7 +111,8 @@ check_push() { # git_call_fields 済みの GIT_FIELDS を使う
       src=$spec
       dst=$spec
     fi
-    dst=${dst#refs/heads/}
+    dst=${dst#refs/}
+    dst=${dst#heads/}
     case "$dst" in
       HEAD | @) dst=$(current_branch "$dir") ;;
     esac

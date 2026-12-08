@@ -8,7 +8,8 @@ FAIL=0
 
 run_hook() {
   local hook="$1" command="$2" payload
-  payload=$(jq -n --arg command "$command" '{tool_input: {command: $command}}')
+  payload=$(jq -n --arg command "$command" --arg cwd "${HOOK_CWD:-}" \
+    'if $cwd == "" then {tool_input: {command: $command}} else {cwd: $cwd, tool_input: {command: $command}} end')
   HOOK_ERR=$(printf '%s' "$payload" | "$HOOKS_DIR/$hook.sh" 2>&1 >/dev/null)
   HOOK_RC=$?
 }

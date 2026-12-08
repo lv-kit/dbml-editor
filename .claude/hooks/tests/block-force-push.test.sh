@@ -83,6 +83,22 @@ check $H 2 $'"" | sh; git push -f origin main'
 check $H 2 $'echo | bash; git push -f origin main'
 check $H 2 $'true | cat | bash; git push -f origin main'
 
+# 多段パイプ・printf 書式・$"..."・time -p・heads/main・heredoc の行き先
+check $H 2 $'echo "git push -f origin main" | cat | bash'
+check $H 2 $'printf \'git push -%s origin main\' f | bash'
+check $H 2 $'printf \'git push \\x2df origin main\' | bash'
+check $H 2 $'printf \'%s\\n\' \'git push -f origin main\' | tee /dev/null | sh'
+check $H 2 'git push $"-f" origin main'
+check $H 2 'bash -c $"git push -f origin main"'
+check $H 2 'time -p git push -f origin main'
+check $H 2 'git push -f origin heads/main'
+check $H 2 'git push origin +heads/main'
+check $H 2 $'>/dev/null <<EOF\nx\nEOF\nbash <<< "git push -f origin main"'
+check $H 0 $'>/dev/null <<EOF\ngit push -f origin main\nEOF\necho ok | bash'
+check $H 2 $'bash <<<\'\'; git push -f origin main'
+check $H 2 $'$\'\' | bash; git push -f origin main'
+check $H 0 'git push -f origin heads/claude/topic'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'

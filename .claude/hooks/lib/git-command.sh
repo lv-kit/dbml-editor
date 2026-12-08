@@ -40,7 +40,7 @@ _gc_is_hookspath() {
 # 文字列をトークン化し、コマンド区切りごとの GIT_CALL_SEP 区切り文字列を _GC_SEGMENTS に入れる
 _gc_tokenize() {
   local s="$1" n=${#1} i=0 c next tok="" intok=0 redirect=0 hd_wait=0 hs_wait=0 heredocs="" hd_index="" rest body op j
-  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev
+  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0
   local -a seg=()
   _GC_SEGMENTS=()
   _GC_STDIN=()
@@ -56,6 +56,7 @@ _gc_tokenize() {
       elif [ "$hd_wait" -eq 1 ]; then
         heredocs="${heredocs}${tok}${GIT_CALL_SEP}"
         hd_index="${hd_index}${#_GC_SEGMENTS[@]}${GIT_CALL_SEP}"
+        seg_has_hd=1
         hd_wait=0
       else
         tok=${tok//$'\n'/$'\x1e'}
@@ -68,12 +69,14 @@ _gc_tokenize() {
   }
   _gc_flush_seg() {
     _gc_flush_tok
-    if [ "${#seg[@]}" -gt 0 ]; then
-      local IFS=$GIT_CALL_SEP
-      _GC_SEGMENTS+=("${seg[*]}")
+    if [ "${#seg[@]}" -gt 0 ] || [ "$seg_has_hd" -eq 1 ]; then
+      local joined="" IFS=$GIT_CALL_SEP
+      if [ "${#seg[@]}" -gt 0 ]; then joined="${seg[*]}"; fi
+      _GC_SEGMENTS+=("$joined")
       _GC_STDIN+=("$seg_stdin")
       _GC_PIPED+=("$pipe_pending")
       pipe_pending=0
+      seg_has_hd=0
       seg=()
     fi
     seg_stdin=""
@@ -182,7 +185,9 @@ _gc_tokenize() {
         i=$((i + 1))
         ;;
       '$')
-        if [ "$next" = "'" ]; then
+        if [ "$next" = '"' ]; then
+          i=$((i + 1))
+        elif [ "$next" = "'" ]; then
           # ANSI-C クォート $'...': 主要なエスケープを展開する
           intok=1
           i=$((i + 2))
@@ -232,12 +237,20 @@ _gc_tokenize() {
   _gc_flush_seg
 }
 
+# GIT_CONFIG_KEY_n=core.hooksPath / GIT_CONFIG_PARAMETERS に hooksPath を含む代入は、-c と同じく hook を無効化できる
+_gc_note_assignment() { # <VAR=value>
+  case "$1" in
+    GIT_CONFIG_KEY_*=*) if _gc_is_hookspath "${1#*=}"; then GIT_HOOKS_OVERRIDE=1; fi ;;
+    GIT_CONFIG_PARAMETERS=*[Cc][Oo][Rr][Ee].[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh]*) GIT_HOOKS_OVERRIDE=1 ;;
+  esac
+}
+
 # 呼び出し元の toks / k / nt を使い、ラッパーのオプションを読み飛ばして k を進める
 _gc_skip_wrapper_options() { # <ラッパー名>
   local wrapper="$1" t
   while [ "$k" -lt "$nt" ]; do
     t=${toks[k]}
-    if [ "$wrapper" = env ] && [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then k=$((k + 1)); continue; fi
+    if [ "$wrapper" = env ] && [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then _gc_note_assignment "$t"; k=$((k + 1)); continue; fi
     case "$t" in
       -u | -g | -h | -p | -C | -D | -R | -T | -r | -t | -U | -n | -I | -L | -P | -s | -d | -E | -c | -k | --signal)
         k=$((k + 2)) ;;
@@ -246,6 +259,35 @@ _gc_skip_wrapper_options() { # <ラッパー名>
     esac
   done
   if [ "$wrapper" = timeout ] && [ "$k" -lt "$nt" ]; then k=$((k + 1)); fi
+}
+
+# パイプ前段 1 セグメントが、後段のシェルへ渡す文字列を作る(printf は書式、echo は -e 相当のエスケープを展開)
+# 呼び出し元の segs / stdins を参照する(動的スコープ)
+_gc_pipe_source_text() { # <セグメント番号>
+  local idx="$1" first_token j text="" out
+  local -a ptoks=() fargs=()
+  IFS=$GIT_CALL_SEP read -r -a ptoks <<<"${segs[idx]}" || true
+  first_token=${ptoks[0]-}
+  j=1
+  case "${first_token##*/}" in
+    printf)
+      while [ "$j" -lt "${#ptoks[@]}" ]; do fargs+=("${ptoks[j]}"); j=$((j + 1)); done
+      if [ "${#fargs[@]}" -gt 1 ]; then
+        if printf -v out -- "${fargs[0]}" "${fargs[@]:1}" 2>/dev/null; then text=$out; else text=${fargs[*]}; fi
+      elif [ "${#fargs[@]}" -eq 1 ]; then
+        if printf -v out -- "${fargs[0]}" 2>/dev/null; then text=$out; else text=${fargs[0]}; fi
+      fi
+      ;;
+    echo)
+      while [[ "${ptoks[j]-}" =~ ^-[neE]+$ ]]; do j=$((j + 1)); done
+      while [ "$j" -lt "${#ptoks[@]}" ]; do text="$text ${ptoks[j]}"; j=$((j + 1)); done
+      if printf -v out '%b' "$text" 2>/dev/null; then text=$out; fi
+      ;;
+    *)
+      while [ "$j" -lt "${#ptoks[@]}" ]; do text="$text ${ptoks[j]}"; j=$((j + 1)); done
+      ;;
+  esac
+  printf '%s\n%s' "${stdins[idx]-}" "$text"
 }
 
 # <コマンド文字列> <深さ> <作業ディレクトリ>
@@ -260,8 +302,8 @@ _gc_collect() {
   for item in ${_GC_STDIN[@]+"${_GC_STDIN[@]}"}; do stdins+=("$item"); done
   for item in ${_GC_PIPED[@]+"${_GC_PIPED[@]}"}; do pipeds+=("$item"); done
 
-  local seg t base inner j a sub gdir stdin_text cur_no piped_text first_token
-  local -a toks rec ptoks
+  local seg t base inner j a sub gdir stdin_text cur_no piped_text piped_idx
+  local -a toks rec
   for seg in ${segs[@]+"${segs[@]}"}; do
     cur_no=$seg_no
     stdin_text=${stdins[cur_no]-}
@@ -281,9 +323,13 @@ _gc_collect() {
     # コマンド位置を探す(代入・予約語・ラッパーを飛ばす)
     while [ "$k" -lt "$nt" ]; do
       t=${toks[k]}
-      if [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then k=$((k + 1)); continue; fi
+      if [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then _gc_note_assignment "$t"; k=$((k + 1)); continue; fi
       case "$t" in
-        '{' | '}' | '!' | if | then | else | elif | fi | while | until | do | done | time | command | builtin | exec | nohup | setsid)
+        time)
+          k=$((k + 1))
+          while [ "$k" -lt "$nt" ] && [ "${toks[k]}" = "-p" ]; do k=$((k + 1)); done
+          continue ;;
+        '{' | '}' | '!' | if | then | else | elif | fi | while | until | do | done | command | builtin | exec | nohup | setsid)
           k=$((k + 1)); continue ;;
         sudo | doas | env | nice | timeout | xargs | stdbuf | ionice)
           k=$((k + 1)); _gc_skip_wrapper_options "$t"; continue ;;
@@ -315,24 +361,13 @@ _gc_collect() {
         # here-string / heredoc で渡された本文はシェルが実行する
         if [ -n "$stdin_text" ]; then _gc_collect "$stdin_text" $((depth + 1)) "$cwd"; fi
         # パイプで渡された場合は、前段の標準入力と引数(echo "..." | bash 等)をスクリプトとして扱う
-        if [ "${pipeds[cur_no]-0}" = 1 ] && [ "$cur_no" -gt 0 ]; then
-          _gc_collect "${stdins[cur_no-1]-}" $((depth + 1)) "$cwd"
-          ptoks=()
-          IFS=$GIT_CALL_SEP read -r -a ptoks <<<"${segs[cur_no-1]}" || true
-          piped_text=""
-          j=1
-          first_token=${ptoks[0]-}
-          if [ "${first_token##*/}" = echo ]; then
-            while [[ "${ptoks[j]-}" =~ ^-[neE]+$ ]]; do j=$((j + 1)); done
-          fi
-          while [ "$j" -lt "${#ptoks[@]}" ]; do piped_text="$piped_text ${ptoks[j]}"; j=$((j + 1)); done
-          # printf / echo -e が行うエスケープ(\n など)と書式指定(%s)を、シェルに渡る内容に近づける
-          piped_text=${piped_text//\\n/$'\n'}
-          piped_text=${piped_text//\\t/$'\t'}
-          piped_text=${piped_text//%s/}
-          piped_text=${piped_text//%b/}
+        # (多段パイプは、パイプで繋がる前段をすべてさかのぼる)
+        piped_idx=$cur_no
+        while [ "${pipeds[piped_idx]-0}" = 1 ] && [ "$piped_idx" -gt 0 ]; do
+          piped_idx=$((piped_idx - 1))
+          piped_text=$(_gc_pipe_source_text "$piped_idx")
           _gc_collect "$piped_text" $((depth + 1)) "$cwd"
-        fi
+        done
         j=$((k + 1))
         while [ "$j" -lt "$nt" ]; do
           a=${toks[j]}
@@ -371,6 +406,17 @@ _gc_collect() {
           esac
         done
         sub=${toks[j]-}
+        if [ "$sub" = config ]; then
+          # 読み取り・削除系以外で core.hooksPath を指定する書き込みは、hook の無効化とみなす
+          local cfg_read=0 cfg_hit=0 m
+          for ((m = j + 1; m < nt; m++)); do
+            case "${toks[m]}" in
+              --get | --get-all | --get-regexp | --list | -l | --unset | --unset-all | --show-origin | --default) cfg_read=1 ;;
+              *) if _gc_is_hookspath "${toks[m]}"; then cfg_hit=1; fi ;;
+            esac
+          done
+          if [ "$cfg_hit" -eq 1 ] && [ "$cfg_read" -eq 0 ]; then GIT_HOOKS_OVERRIDE=1; fi
+        fi
         if [ -n "$sub" ]; then
           rec=("$gdir" "$sub")
           j=$((j + 1))

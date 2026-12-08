@@ -17,3 +17,17 @@ hook_input_field() { # <hook 名> <JSON> <jq フィルタ> : 失敗時は exit 2
   fi
   printf '%s' "$value"
 }
+
+# 予期しない異常終了(set -e / set -u による rc=1 など)は、PreToolUse ではブロックにならない(rc=2 だけがブロック)。
+# 検査できないまま通さないよう、rc が 0 でも 2 でもなければ rc=2 に変換する。
+# HOOK_CLEANUP_DIR を設定すると、終了時に削除する。
+HOOK_CLEANUP_DIR=""
+_hook_on_exit() {
+  local rc=$?
+  if [ -n "$HOOK_CLEANUP_DIR" ]; then rm -rf "$HOOK_CLEANUP_DIR"; fi
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+    echo "[ブロック] hook が異常終了しました(rc=$rc)。検査できないため実行を許可しません。" >&2
+    exit 2
+  fi
+}
+trap _hook_on_exit EXIT

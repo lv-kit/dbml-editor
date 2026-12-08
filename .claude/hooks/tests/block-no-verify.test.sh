@@ -55,6 +55,31 @@ check $H 0 $'echo $\'\\0\' ; git commit -m x'
 check $H 2 $'\'\' | bash; git commit -n -m x'
 check $H 2 $'"" | sh; git commit --no-verify -m x'
 
+# 環境変数・git config 経由の hooksPath 上書き
+check $H 2 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x'
+check $H 2 'env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hookspath GIT_CONFIG_VALUE_0=/dev/null git commit -m x'
+check $H 2 "GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\" git commit -m x"
+check $H 2 'git config core.hooksPath /dev/null && git commit -m x'
+check $H 2 'git config --local core.hooksPath /dev/null; git commit -m x'
+check $H 2 'git -C sub config core.hooksPath /dev/null && git commit -m x'
+check $H 0 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=a git commit -m x'
+check $H 0 'git config user.name a && git commit -m x'
+check $H 0 'git config --get core.hooksPath'
+check $H 0 'git config core.hooksPath .githooks'
+
+# 多段パイプ・printf 書式・$"..."・time -p・heredoc の行き先
+check $H 2 $'echo "git commit --no-verify -m x" | cat | bash'
+check $H 2 $'printf \'git commit -%s -m x\' n | bash'
+check $H 2 $'printf \'git commit \\x2dn -m x\' | bash'
+check $H 2 $'printf \'%s\\n\' \'git commit -n -m x\' | cat | sh'
+check $H 2 'git commit $"--no-verify" -m x'
+check $H 2 'bash -c $"git commit -n -m x"'
+check $H 2 'time -p git commit --no-verify -m x'
+check $H 2 $'>/dev/null <<EOF\nx\nEOF\nbash <<< "git commit -n -m x"'
+check $H 0 $'>/dev/null <<EOF\ngit commit -n -m x\nEOF\necho ok | bash'
+check $H 2 $'bash <<<\'\'; git commit -n -m x'
+check $H 2 $'$\'\' | bash; git commit -n -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

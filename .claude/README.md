@@ -4,7 +4,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 
 ## 外部依存
 
-- **jq**（hooks が JSON 解析に使用。ブロック系 hook は jq 未導入・入力 JSON 不正のとき exit 2 で拒否する（fail-closed）。警告系 hook は skip する）
+- **jq**（hooks が JSON 解析に使用。ブロック系 hook は jq 未導入・入力 JSON 不正・予期しない異常終了のとき exit 2 で拒否する（fail-closed）。警告系 hook は skip する）
 - **pnpm**（パッケージマネージャ・統一）
 - semble MCP（コード検索・第一選択）/ Svelte MCP（Svelte ドキュメント）
 
@@ -32,10 +32,10 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 
 ブロック系 hook の判定:
 
-- block-no-verify: コマンドをトークン分割し、`git` のグローバルオプション（`-C`, `-c`）や `&&` `;` `|`、`bash -c`、`$(...)`、プロセス置換、シェルへの here-string / heredoc / パイプ入力を辿る。`--no-verify`（省略形含む）、`git commit` の `-n`（`-nm` など結合フラグ含む）、`-c core.hooksPath` の上書きを拒否する。`git push -n`（dry-run）や `-m` の値は拒否しない。
-- block-force-push: `main` / `master` への force（`-f`, `--force`, `--force-with-lease`, 結合フラグ, refspec の `+`）、`--mirror`、`--delete`、`:<branch>` を拒否する。`refs/heads/` 付き、`HEAD`、refspec 省略時の現在ブランチ（`git -C` / `cd` を反映）も判定する。`feature/main` のような別ブランチは拒否しない。
-- pre-commit-ci: コミット対象（ステージ済み、`-a` の未ステージ変更、`git commit <path>` の指定パス、同じコマンド内の `git add` の対象、改名後のファイル）を検査する。`web/` は `prettier --check`、`dbml-studio/` は `pnpm run check`（prettier 未導入のため）。パスは `-z` で扱い、出力は `mktemp` の一時領域に置く。
-- detect-secrets: 行ではなく値単位で判定する。引用符付き・バッククォート・クォート無しの `.env` 形式を検出し、環境変数参照（`process.env`、CI の `secrets.*` / `vars.*` など）、`<...>` や `your-*` などのプレースホルダ、UI ラベル（空白・非 ASCII・先頭大文字の 1 語）の値は許可する。出力に値は表示しない。対象外は `.env.example`、Markdown、`.claude/hooks/tests/**`（fixture にダミー値を含むため。`..` を含むパスは除外しない）。
+- block-no-verify: コマンドをトークン分割し、`git` のグローバルオプション（`-C`, `-c`）や `&&` `;` `|`、`bash -c`、`eval`、`$(...)`、プロセス置換、`$'...'` / `$"..."`、`time -p`、シェルへの here-string / heredoc / 多段パイプ入力（前段の `echo -e` / `printf` の書式は展開して解析）を辿る。`--no-verify`（省略形含む）、`git commit` の `-n`（`-nm` など結合フラグ含む）、`-c core.hooksPath`、`GIT_CONFIG_KEY_n=core.hooksPath`、`GIT_CONFIG_PARAMETERS`、`git config core.hooksPath` による上書きを拒否する。`git push -n`（dry-run）や `-m` の値は拒否しない。
+- block-force-push: `main` / `master` への force（`-f`, `--force`, `--force-with-lease`, 結合フラグ, refspec の `+`）、`--mirror`、`--delete`、`:<branch>` を拒否する。`refs/heads/` / `heads/` 付き、`HEAD`、refspec 省略時の現在ブランチ（`git -C` / `cd` を反映）も判定する。`feature/main` のような別ブランチは拒否しない。
+- pre-commit-ci: コミット対象（ステージ済み、`-a` の未ステージ変更、`git commit <path>` と `--pathspec-from-file` の指定パス、同じコマンド内の `git add` / `git stage`（`-f` の無視ファイルと `--pathspec-from-file` を含む）の対象、改名後のファイル）を検査する。相対パスは入力 JSON の `cwd` を基準に解決する。`git commit` を含まないコマンドは検査しない。`web/` は `prettier --check`、`dbml-studio/` は `pnpm run check`（prettier 未導入のため）。パスは `-z` で扱い、出力は `mktemp` の一時領域に置く。
+- detect-secrets: 行ではなく値単位で判定する。引用符付き・バッククォート・クォート無しの `.env` 形式を検出し、環境変数参照（`process.env`、CI の `secrets.*` / `vars.*` など）、`<...>` や `your-*` などのプレースホルダ、UI ラベル（空白・非 ASCII・先頭大文字の 1 語）の値は許可する。出力に値は表示しない。`.env` 形式の値は、空白の直前の `#` だけをコメントとして扱う。CI の `secrets.*` などの参照は、識別子らしい名前だけを許可する（16 文字以上の 16 進文字列は実値として検出する）。対象外は `.env.example`、Markdown、プロジェクト直下の `.claude/hooks/tests/**`（fixture にダミー値を含むため。`..` を含むパスと、任意位置の同名ディレクトリは除外しない）。
 
 いずれもシェルの完全な再実装ではなく、変数展開やエイリアス経由の迂回までは追わない（ガードレール用途）。
 
