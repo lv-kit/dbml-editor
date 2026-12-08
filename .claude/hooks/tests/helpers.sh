@@ -46,6 +46,19 @@ check_fail_closed_without_jq() {
   expect_rc 2 "$hook: jq 不在は rc=2"
 }
 
+# check_within <hook> <期待 rc> <コマンド> <上限秒>: 結果と実行時間(上限超過は fail-open の恐れ)を検証する
+check_within() {
+  local started=$SECONDS
+  run_hook "$1" "$3"
+  expect_rc "$2" "$1: $3"
+  if [ $((SECONDS - started)) -gt "$4" ]; then
+    FAIL=$((FAIL + 1))
+    printf 'FAIL: %s: %s (%d 秒かかった。上限 %d 秒)\n' "$1" "$3" $((SECONDS - started)) "$4" >&2
+  else
+    PASS=$((PASS + 1))
+  fi
+}
+
 finish() {
   printf '%s: pass=%d fail=%d\n' "$(basename "$0")" "$PASS" "$FAIL"
   [ "$FAIL" -eq 0 ]

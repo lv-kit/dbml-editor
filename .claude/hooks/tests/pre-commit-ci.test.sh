@@ -151,6 +151,17 @@ echo x >>"$REPO/web/b.ts"
 printf 'web/b.ts\n' >"$WORK/list2.txt"
 FAKE_PNPM_RC=1 check $H 2 "git commit --pathspec-from-file=$WORK/list2.txt -m x"
 
+# 12b. 標準入力 / 引用符付きの --pathspec-from-file は、読めない・解釈できないので追跡済みの変更すべてを対象にする
+reset_repo
+echo x >>"$REPO/web/a.ts"
+FAKE_PNPM_RC=1 check $H 2 'echo web/a.ts | git commit --pathspec-from-file=- -m x'
+FAKE_PNPM_RC=1 check $H 2 $'git commit --pathspec-from-file=- -m x <<EOF\nweb/a.ts\nEOF'
+FAKE_PNPM_RC=1 check $H 2 'git commit --pathspec-from-file=/dev/stdin -m x <<< web/a.ts'
+FAKE_PNPM_RC=1 check $H 2 'echo web/a.ts | git add --pathspec-from-file=- && git commit -m x'
+printf '"web/a.ts"\n' >"$WORK/quoted.txt"
+FAKE_PNPM_RC=1 check $H 2 "git commit --pathspec-from-file=$WORK/quoted.txt -m x"
+FAKE_PNPM_RC=1 check $H 2 "git commit --pathspec-from-file=$WORK/not-exist.txt -m x"
+
 # 13. git add だけ(commit なし)では検査も取得失敗のブロックもしない
 reset_repo
 FAKE_PNPM_RC=1 check $H 0 'git add /etc/passwd'

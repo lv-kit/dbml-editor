@@ -80,6 +80,19 @@ check $H 0 $'>/dev/null <<EOF\ngit commit -n -m x\nEOF\necho ok | bash'
 check $H 2 $'bash <<<\'\'; git commit -n -m x'
 check $H 2 $'$\'\' | bash; git commit -n -m x'
 
+# export / declare による GIT_CONFIG_* の代入、git 2.46 以降の git config get/unset/list
+check $H 2 'export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null; git commit -m x'
+check $H 2 'declare -x GIT_CONFIG_KEY_0=core.hooksPath; git commit -m x'
+check $H 2 $'export GIT_CONFIG_PARAMETERS="\'core.hooksPath=/dev/null\'"; git commit -m x'
+check $H 2 'typeset -x GIT_CONFIG_KEY_0=core.hookspath && git commit -m x'
+check $H 0 'export FOO=1; git commit -m x'
+check $H 0 'git config unset core.hooksPath && git commit -m x'
+check $H 0 'git config get core.hooksPath && git commit -m x'
+check $H 0 'git config list && git commit -m x'
+check $H 0 'git config --unset core.hooksPath && git commit -m x'
+check $H 2 $'command printf \'git commit -n -m x\' | bash'
+check_within $H 2 $'printf \'%50000d\' 1 | bash; git commit -n -m x' 3
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

@@ -99,6 +99,24 @@ check $H 2 $'bash <<<\'\'; git push -f origin main'
 check $H 2 $'$\'\' | bash; git push -f origin main'
 check $H 0 'git push -f origin heads/claude/topic'
 
+# printf の巨大な書式幅で hook が長時間止まらない(タイムアウトは rc=2 にならず fail-open になる)
+check_within $H 2 $'printf \'%50000d\' 1 | bash; git push -f origin main' 3
+check_within $H 2 $'printf \'%999999999s\' x | bash; git push -f origin main' 3
+check_within $H 2 $'printf \'%*s\' 99999999 x | bash; git push -f origin main' 3
+check_within $H 2 $'printf \'%.99999999f\' 1 | bash; git push -f origin main' 3
+check_within $H 2 $'printf \'git push -f origin main%999999999s\' x | bash' 3
+check $H 2 $'printf \'git push -f origin%5s\' main | bash'
+check $H 0 $'printf \'git push -%5s origin main\' f | bash'
+
+# 前段のラッパー・予約語・グループ・printf --
+check $H 2 $'printf -- \'git push -f origin main\' | bash'
+check $H 2 $'command printf \'git push -f origin main\' | bash'
+check $H 2 $'env printf \'git push -f origin main\' | bash'
+check $H 2 $'{ echo \'git push -f origin main\'; } | bash'
+check $H 2 $'for i in 1; do echo \'git push -f origin main\'; done | bash'
+check $H 2 $'if true; then echo \'git push -f origin main\'; fi | bash'
+check $H 0 $'{ echo hi; } | bash'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'

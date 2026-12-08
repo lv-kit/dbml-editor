@@ -48,18 +48,28 @@ takes_value() {
 
 # --pathspec-from-file で指定されたファイルのパスを、pathspec_file_entries に追加する
 pathspec_file_entries=()
+# 標準入力・通常ファイル以外・読めないファイルは中身を取れないので 1 を返す(呼び出し側は追跡済みの変更すべてを対象にする)
 read_pathspec_file() { # <作業ディレクトリ> <ファイル> <nul 0|1>
   local dir="$1" file="$2" nul="$3" entry resolved
-  [ "$file" != "-" ] || return 0
+  case "$file" in - | /dev/stdin | /dev/fd/* | /proc/*) return 1 ;; esac
   case "$file" in /*) resolved=$file ;; *) resolved="$dir/$file" ;; esac
-  [ -r "$resolved" ] || return 0
+  [ -f "$resolved" ] && [ -r "$resolved" ] || return 1
   if [ "$nul" -eq 1 ]; then
-    while IFS= read -r -d '' entry; do pathspec_file_entries+=("$entry"); done <"$resolved"
+    while IFS= read -r -d '' entry; do pathspec_file_entries+=("$(unquote_pathspec "$entry")"); done <"$resolved"
   else
     while IFS= read -r entry || [ -n "$entry" ]; do
-      if [ -n "$entry" ]; then pathspec_file_entries+=("$entry"); fi
+      if [ -n "$entry" ]; then pathspec_file_entries+=("$(unquote_pathspec "$entry")"); fi
     done <"$resolved"
   fi
+}
+
+# 行区切りの pathspec ファイルでは、特殊文字を含むパスが "..." で引用される
+unquote_pathspec() { # <エントリ>
+  local entry="$1"
+  case "$entry" in
+    \"*\") entry=${entry#\"}; entry=${entry%\"} ;;
+  esac
+  printf '%s' "$entry"
 }
 
 fail() {
@@ -128,7 +138,7 @@ collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
   [ "$dry_run" -eq 0 ] || return 0
   if [ -n "$pathspec_file" ]; then
     pathspec_file_entries=()
-    read_pathspec_file "$dir" "$pathspec_file" "$pathspec_nul"
+    read_pathspec_file "$dir" "$pathspec_file" "$pathspec_nul" || all=1
     for entry in ${pathspec_file_entries[@]+"${pathspec_file_entries[@]}"}; do paths+=("$entry"); done
   fi
   [ "$all" -eq 1 ] || [ "${#paths[@]}" -gt 0 ] || return 0
@@ -211,7 +221,7 @@ for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
 
   if [ -n "$pathspec_file" ]; then
     pathspec_file_entries=()
-    read_pathspec_file "$dir" "$pathspec_file" "$pathspec_nul"
+    read_pathspec_file "$dir" "$pathspec_file" "$pathspec_nul" || all=1
     for entry in ${pathspec_file_entries[@]+"${pathspec_file_entries[@]}"}; do pathspecs+=("$entry"); done
   fi
 

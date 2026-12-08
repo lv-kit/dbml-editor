@@ -261,21 +261,58 @@ _gc_skip_wrapper_options() { # <ラッパー名>
   if [ "$wrapper" = timeout ] && [ "$k" -lt "$nt" ]; then k=$((k + 1)); fi
 }
 
+# printf の書式を展開する。フィールド幅・精度に 4 桁以上の数(または * に渡す 4 桁以上の引数)があると、
+# 巨大な文字列を作って hook が長時間止まる(タイムアウトは rc=2 にならず、後ろの保護対象コマンドが通る)。
+# そのため、大きな数は 1 に置き換えてから展開し、結果は _gc_pipe_source_text 側で長さを抑える。
+# 結果は _GC_PRINTF_OUT に入れ、展開できなければ 1 を返す。
+_GC_PRINTF_OUT=""
+_gc_printf_expand() { # <書式> <引数...>
+  local format="$1" arg
+  local -a args=()
+  shift
+  local wide='(%[^a-zA-Z%]*)[0-9]{4,}' number='^-?[0-9]{4,}$'
+  while [[ "$format" =~ $wide ]]; do
+    format=${format/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]}1"}
+  done
+  for arg in "$@"; do
+    if [[ "$arg" =~ $number ]]; then args+=(1); else args+=("$arg"); fi
+  done
+  if [ "${#args[@]}" -gt 0 ]; then
+    printf -v _GC_PRINTF_OUT -- "$format" "${args[@]}" 2>/dev/null
+  else
+    printf -v _GC_PRINTF_OUT -- "$format" 2>/dev/null
+  fi
+}
+
 # パイプ前段 1 セグメントが、後段のシェルへ渡す文字列を作る(printf は書式、echo は -e 相当のエスケープを展開)
 # 呼び出し元の segs / stdins を参照する(動的スコープ)
 _gc_pipe_source_text() { # <セグメント番号>
-  local idx="$1" first_token j text="" out
+  local idx="$1" first_token j text="" out t wrapped=0
   local -a ptoks=() fargs=()
   IFS=$GIT_CALL_SEP read -r -a ptoks <<<"${segs[idx]}" || true
-  first_token=${ptoks[0]-}
-  j=1
+  # 先頭の代入・予約語・ラッパー(command / env / time など)は飛ばして、実際のコマンドを見つける
+  j=0
+  while [ "$j" -lt "${#ptoks[@]}" ]; do
+    t=${ptoks[j]}
+    if [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then j=$((j + 1)); continue; fi
+    case "$t" in
+      command | builtin | exec | env | nohup | setsid | time | sudo | doas | nice | stdbuf | ionice | '{' | '!' | then | do | else)
+        wrapped=1; j=$((j + 1)) ;;
+      -*) if [ "$wrapped" -eq 1 ]; then j=$((j + 1)); else break; fi ;;
+      *) break ;;
+    esac
+  done
+  first_token=${ptoks[j]-}
+  j=$((j + 1))
   case "${first_token##*/}" in
     printf)
+      if [ "${ptoks[j]-}" = "--" ]; then j=$((j + 1)); fi
       while [ "$j" -lt "${#ptoks[@]}" ]; do fargs+=("${ptoks[j]}"); j=$((j + 1)); done
-      if [ "${#fargs[@]}" -gt 1 ]; then
-        if printf -v out -- "${fargs[0]}" "${fargs[@]:1}" 2>/dev/null; then text=$out; else text=${fargs[*]}; fi
-      elif [ "${#fargs[@]}" -eq 1 ]; then
-        if printf -v out -- "${fargs[0]}" 2>/dev/null; then text=$out; else text=${fargs[0]}; fi
+      if [ "${#fargs[@]}" -gt 0 ]; then
+        text=${fargs[*]}
+        if _gc_printf_expand "${fargs[@]}"; then text=$_GC_PRINTF_OUT; fi
+        # 展開結果は再トークン化するので、長さを抑える(トークナイザは入力長の二乗で遅くなる)
+        text=${text:0:20000}
       fi
       ;;
     echo)
@@ -302,7 +339,7 @@ _gc_collect() {
   for item in ${_GC_STDIN[@]+"${_GC_STDIN[@]}"}; do stdins+=("$item"); done
   for item in ${_GC_PIPED[@]+"${_GC_PIPED[@]}"}; do pipeds+=("$item"); done
 
-  local seg t base inner j a sub gdir stdin_text cur_no piped_text piped_idx
+  local seg t base inner j a sub gdir stdin_text cur_no piped_text piped_idx group_start group_end group_open m
   local -a toks rec
   for seg in ${segs[@]+"${segs[@]}"}; do
     cur_no=$seg_no
@@ -364,9 +401,27 @@ _gc_collect() {
         # (多段パイプは、パイプで繋がる前段をすべてさかのぼる)
         piped_idx=$cur_no
         while [ "${pipeds[piped_idx]-0}" = 1 ] && [ "$piped_idx" -gt 0 ]; do
-          piped_idx=$((piped_idx - 1))
-          piped_text=$(_gc_pipe_source_text "$piped_idx")
-          _gc_collect "$piped_text" $((depth + 1)) "$cwd"
+          group_end=$((piped_idx - 1))
+          group_start=$group_end
+          case "${segs[group_end]}" in
+            '}') group_open='{' ;;
+            'done') group_open='for while until' ;;
+            'fi') group_open='if' ;;
+            'esac') group_open='case' ;;
+            *) group_open='' ;;
+          esac
+          if [ -n "$group_open" ]; then
+            for ((m = group_end - 1; m >= 0; m--)); do
+              case " $group_open " in
+                *" ${segs[m]%%"$GIT_CALL_SEP"*} "*) group_start=$m; break ;;
+              esac
+            done
+          fi
+          for ((m = group_start; m <= group_end; m++)); do
+            piped_text=$(_gc_pipe_source_text "$m")
+            _gc_collect "$piped_text" $((depth + 1)) "$cwd"
+          done
+          piped_idx=$group_start
         done
         j=$((k + 1))
         while [ "$j" -lt "$nt" ]; do
@@ -377,6 +432,10 @@ _gc_collect() {
           fi
           j=$((j + 1))
         done
+        ;;
+      export | declare | typeset | readonly | local)
+        j=$((k + 1))
+        while [ "$j" -lt "$nt" ]; do _gc_note_assignment "${toks[j]}"; j=$((j + 1)); done
         ;;
       eval)
         inner=""
@@ -411,7 +470,7 @@ _gc_collect() {
           local cfg_read=0 cfg_hit=0 m
           for ((m = j + 1; m < nt; m++)); do
             case "${toks[m]}" in
-              --get | --get-all | --get-regexp | --list | -l | --unset | --unset-all | --show-origin | --default) cfg_read=1 ;;
+              --get | --get-all | --get-regexp | --list | -l | --unset | --unset-all | --show-origin | --default | get | get-all | get-regexp | list | unset | unset-all) cfg_read=1 ;;
               *) if _gc_is_hookspath "${toks[m]}"; then cfg_hit=1; fi ;;
             esac
           done
