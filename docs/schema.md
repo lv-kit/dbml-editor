@@ -12,11 +12,21 @@
 | ------------ | ----------------------- | -------------------------------------- |
 | `id`         | `integer AUTOINCREMENT` | PK                                     |
 | `name`       | `text`                  | NOT NULL                               |
-| `slug`       | `text`                  | NOT NULL, UNIQUE                       |
+| `slug`       | `text`                  | NOT NULL                               |
 | `created_at` | `integer`               | NOT NULL, DEFAULT `unixepoch() * 1000` |
 | `deleted_at` | `integer`               | NULL 可（論理削除、epoch ミリ秒）      |
 
 `slug` は `/^[a-z0-9-]+$/`（半角英数字とハイフン）のみを受け付ける（アプリ層の検証）。
+
+- 一意性は論理削除されていない行だけに課す。`slug` は `deleted_at IS NULL` の行の中で一意（部分ユニークインデックス）。論理削除済みの組織と同じ `slug` で新しい組織を作れる
+- `slug` で組織を引くクエリは `deleted_at IS NULL` を必ず付ける。付けないと同じ `slug` の削除済み組織に当たる
+- 有効な組織と `slug` が重複する作成は、組織作成処理が null を返して失敗扱いにする
+
+インデックス:
+
+| 名前                              | 対象   | 種別                               |
+| --------------------------------- | ------ | ---------------------------------- |
+| `organization_slug_active_unique` | `slug` | UNIQUE、`WHERE deleted_at IS NULL` |
 
 ### `user`
 
@@ -164,6 +174,7 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 - `0003_common_sugar_man.sql`: `session_epoch` 列と epoch 整合を強制するトリガを作成
 - `0004_thin_victor_mancha.sql`: `user.email` と `user.auth_user_id` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え、`user.organization_id` と `project.user_id` にインデックスを作成
 - `0005_fast_clint_barton.sql`: `organization_invitation` テーブルと、承諾待ち招待の部分ユニークインデックス、宛先と状態のインデックスを作成
+- `0006_new_skrulls.sql`: `organization.slug` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え
 - 生成: `pnpm run db:generate`（`drizzle-kit generate`）
 - ローカル適用: `pnpm run db:migrate`（`wrangler d1 migrations apply DB --local`）
 - スキーマを変更したら **同一コミットで** このドキュメントとマイグレーションを更新する（`.claude/rules/common/doc-sync.md`）

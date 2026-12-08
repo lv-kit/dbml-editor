@@ -88,15 +88,23 @@ export const task = sqliteTable('task', {
 	priority: integer('priority').notNull().default(1)
 });
 
-export const organization = sqliteTable('organization', {
-	id: integer('id').primaryKey({ autoIncrement: true }),
-	name: text('name').notNull(),
-	slug: text('slug').notNull().unique(),
-	createdAt: integer('created_at', { mode: 'timestamp_ms' })
-		.notNull()
-		.default(sql`(unixepoch() * 1000)`),
-	deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
-});
+export const organization = sqliteTable(
+	'organization',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		name: text('name').notNull(),
+		slug: text('slug').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.default(sql`(unixepoch() * 1000)`),
+		deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
+	},
+	(table) => [
+		uniqueIndex('organization_slug_active_unique')
+			.on(table.slug)
+			.where(sql`${table.deletedAt} IS NULL`)
+	]
+);
 
 export const user = sqliteTable(
 	'user',
