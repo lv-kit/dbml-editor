@@ -20,6 +20,13 @@ case "$FILE" in
   *.env.example | *.md | *.mdx) exit 0 ;;
 esac
 
+# hook 自身のテストは、検出対象に見えるダミー値を fixture として含むため対象外にする。
+# ".." を含むパスで別の場所を除外させないよう、トラバーサルは除外しない。
+case "$FILE" in
+  *..*) ;;
+  .claude/hooks/tests/* | */.claude/hooks/tests/*) exit 0 ;;
+esac
+
 [ -z "$CONTENT" ] && exit 0
 
 if ! HITS=$(printf '%s\n' "$CONTENT" | awk -f "$HOOK_DIR/lib/secret-scan.awk"); then
