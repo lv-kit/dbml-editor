@@ -106,7 +106,7 @@ E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pn
 
 | 準備 | 内容 |
 |---|---|
-| Environment | dbml-editor に `release` を作る。Deployment の対象を「タグ `studio-v*`」に限定し、必要なら承認者を付ける。以下の Secrets / Variables はすべてここに置く（リポジトリ全体には置かない） |
+| Environment | このリポジトリに `release` を作る。Deployment の対象を「タグ `studio-v*`」に限定し、必要なら承認者を付ける。以下の Secrets / Variables はすべてここに置く（リポジトリ全体には置かない） |
 | GitHub App | `lv-kit/schemata-public` だけにインストールし、権限は Repository permissions の Contents: Read and write のみ。ワークフローが実行ごとに短命トークンを発行する |
 | updater 鍵 | `pnpm tauri signer generate` で生成する。秘密鍵とパスワードは Secrets、公開鍵は Variable。**鍵を紛失・変更すると、配布済みアプリは更新できなくなる** |
 | Apple | Developer ID Application 証明書（`.p12`）、公証用の Apple ID と app-specific password、Team ID |
@@ -141,6 +141,6 @@ E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pn
 
 - 署名用 Secrets は、確認ステップと `tauri-apps/tauri-action` のステップにだけ渡す。ログには出さない。
 - 権限は `permissions: {}` を既定にし、チェックアウトするジョブだけ `contents: read` を付ける。サードパーティ Action はコミット SHA で固定する。
-- `schemata-public` への書き込みには GitHub App の短命トークンだけを使う。`GITHUB_TOKEN` は dbml-editor にしか書けない。
+- `schemata-public` への書き込みには GitHub App の短命トークンだけを使う。`GITHUB_TOKEN` はこのリポジトリにしか書けない。
 - Windows の `signCommand` と updater の公開鍵は、ビルド時に生成する `src-tauri/tauri.release.conf.json`（コミットしない）で上書きする。`signCommand` に入れる値は英数字と `.` `_` `:` `/` `-` に限定する。
 - 配布先 Release の公開は手動。署名と公証が正しいことを確認する前に `releases/latest` を更新しない。

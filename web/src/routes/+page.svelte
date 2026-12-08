@@ -23,8 +23,9 @@
 		},
 		{
 			kind: 'organization' as FeatureIllustrationKind,
-			title: '組織とメンバーで共有',
-			description: '組織を作ってメンバーを招待し、ロールごとの権限でプロジェクトを管理できます。'
+			title: '組織とメンバーを管理',
+			description:
+				'組織を作ってメンバーを招待し、ロールごとの権限を設定できます。プロジェクトは作成した本人が管理します。'
 		},
 		{
 			kind: 'local-file' as FeatureIllustrationKind,
@@ -70,7 +71,7 @@ Ref: posts.user_id > users.id`;
 	<title>DBML Editor | DBML をテキストと ER 図で編集</title>
 	<meta
 		name="description"
-		content="DBML をコードと ER 図の両方で編集できるツール。組織でプロジェクトを共有できます。"
+		content="DBML をコードと ER 図の両方で編集できるツール。組織を作ってメンバーを招待できます。"
 	/>
 </svelte:head>
 
