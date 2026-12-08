@@ -51,6 +51,10 @@ check $H 2 $'bash -c $\'echo a\\ngit commit --no-verify -m x\''
 check $H 2 $'echo -e \'git commit --no-verify -m x\' | bash'
 check $H 0 $'echo $\'\\0\' ; git commit -m x'
 
+# 前段が空トークンだけのパイプでパーサが異常終了(fail-open)しない
+check $H 2 $'\'\' | bash; git commit -n -m x'
+check $H 2 $'"" | sh; git commit --no-verify -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

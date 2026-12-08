@@ -77,6 +77,12 @@ check $H 2 $'echo -ne "git push -f origin main\\n" | sh'
 check $H 0 $'echo -e \'git status\' | bash'
 check $H 0 $'echo $\'a\\nb\' && git push origin claude/topic'
 
+# 前段が空トークンだけのパイプでパーサが異常終了(fail-open)しない
+check $H 2 $'\'\' | bash; git push -f origin main'
+check $H 2 $'"" | sh; git push -f origin main'
+check $H 2 $'echo | bash; git push -f origin main'
+check $H 2 $'true | cat | bash; git push -f origin main'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'

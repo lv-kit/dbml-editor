@@ -260,7 +260,7 @@ _gc_collect() {
   for item in ${_GC_STDIN[@]+"${_GC_STDIN[@]}"}; do stdins+=("$item"); done
   for item in ${_GC_PIPED[@]+"${_GC_PIPED[@]}"}; do pipeds+=("$item"); done
 
-  local seg t base inner j a sub gdir stdin_text cur_no piped_text
+  local seg t base inner j a sub gdir stdin_text cur_no piped_text first_token
   local -a toks rec ptoks
   for seg in ${segs[@]+"${segs[@]}"}; do
     cur_no=$seg_no
@@ -321,7 +321,8 @@ _gc_collect() {
           IFS=$GIT_CALL_SEP read -r -a ptoks <<<"${segs[cur_no-1]}" || true
           piped_text=""
           j=1
-          if [ "${ptoks[0]##*/}" = echo ]; then
+          first_token=${ptoks[0]-}
+          if [ "${first_token##*/}" = echo ]; then
             while [[ "${ptoks[j]-}" =~ ^-[neE]+$ ]]; do j=$((j + 1)); done
           fi
           while [ "$j" -lt "${#ptoks[@]}" ]; do piped_text="$piped_text ${ptoks[j]}"; j=$((j + 1)); done
