@@ -61,6 +61,22 @@ check $H 2 "bash -c \$'git push -f origin main'"
 check $H 0 $'printf \'%s\\n\' \'git status\' | bash'
 check $H 0 'echo hi | bash'
 
+# $'\0' など桁の足りない ANSI-C エスケープの後ろにある force push を見逃さない
+check $H 2 $'find . -print0 | while IFS= read -r -d $\'\\0\' f; do :; done; git push -f origin main'
+check $H 2 $'echo $\'\\x4\' ; git push -f origin main ; echo $\'x\''
+check $H 2 $'echo $\'\\x\' ; git push -f origin main'
+check $H 2 $'echo $\'\\1\' ; git push -f origin main'
+# $'\n' で作った改行の後ろのコマンド
+check $H 2 $'bash -c $\'echo a\\ngit push -f origin main\''
+check $H 2 $'bash -c "echo a\ngit push -f origin main"'
+check $H 2 $'eval $\'echo a\\ngit push -f origin main\''
+# echo のオプション付きでパイプ入力
+check $H 2 $'echo -e \'git push -f origin main\' | bash'
+check $H 2 $'echo -n \'git push -f origin main\' | bash'
+check $H 2 $'echo -ne "git push -f origin main\\n" | sh'
+check $H 0 $'echo -e \'git status\' | bash'
+check $H 0 $'echo $\'a\\nb\' && git push origin claude/topic'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'

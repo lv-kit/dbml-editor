@@ -58,7 +58,7 @@ _gc_tokenize() {
         hd_index="${hd_index}${#_GC_SEGMENTS[@]}${GIT_CALL_SEP}"
         hd_wait=0
       else
-        tok=${tok//$'\n'/ }
+        tok=${tok//$'\n'/$'\x1e'}
         tok=${tok//$GIT_CALL_SEP/}
         seg+=("$tok")
       fi
@@ -195,8 +195,19 @@ _gc_tokenize() {
                 n) tok+=$'\n'; i=$((i + 2)) ;;
                 t) tok+=$'\t'; i=$((i + 2)) ;;
                 r) tok+=$'\r'; i=$((i + 2)) ;;
-                x) body=${s:i+2:2}; printf -v op '%b' "\\x$body"; tok+="$op"; i=$((i + 4)) ;;
-                [0-7]) body=${s:i+1:3}; printf -v op '%b' "\\0$body"; tok+="$op"; i=$((i + 4)) ;;
+                x)
+                  body=""
+                  j=$((i + 2))
+                  while [ "${#body}" -lt 2 ] && [[ "${s:j:1}" =~ [0-9A-Fa-f] ]]; do body+=${s:j:1}; j=$((j + 1)); done
+                  if [ -n "$body" ]; then printf -v op '%b' "\\x$body"; tok+="$op"; else tok+='\x'; fi
+                  i=$j ;;
+                [0-7])
+                  body=""
+                  j=$((i + 1))
+                  while [ "${#body}" -lt 3 ] && [[ "${s:j:1}" =~ [0-7] ]]; do body+=${s:j:1}; j=$((j + 1)); done
+                  printf -v op '%b' "\\0$body"
+                  tok+="$op"
+                  i=$j ;;
                 *) tok+="$next"; i=$((i + 2)) ;;
               esac
               continue
@@ -240,6 +251,7 @@ _gc_skip_wrapper_options() { # <ラッパー名>
 # <コマンド文字列> <深さ> <作業ディレクトリ>
 _gc_collect() {
   local cmd="$1" depth="$2" cwd="$3"
+  cmd=${cmd//$'\x1e'/$'\n'}
   if [ "$depth" -gt 4 ]; then return 0; fi
   _gc_tokenize "$cmd"
   local -a segs=() stdins=() pipeds=()
@@ -309,6 +321,9 @@ _gc_collect() {
           IFS=$GIT_CALL_SEP read -r -a ptoks <<<"${segs[cur_no-1]}" || true
           piped_text=""
           j=1
+          if [ "${ptoks[0]##*/}" = echo ]; then
+            while [[ "${ptoks[j]-}" =~ ^-[neE]+$ ]]; do j=$((j + 1)); done
+          fi
           while [ "$j" -lt "${#ptoks[@]}" ]; do piped_text="$piped_text ${ptoks[j]}"; j=$((j + 1)); done
           # printf / echo -e が行うエスケープ(\n など)と書式指定(%s)を、シェルに渡る内容に近づける
           piped_text=${piped_text//\\n/$'\n'}

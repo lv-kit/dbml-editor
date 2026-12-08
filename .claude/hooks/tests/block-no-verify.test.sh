@@ -44,6 +44,13 @@ check $H 2 "git commit \$'--no-verify' -m x"
 check $H 2 "bash <<< \$'git commit -n -m x'"
 check $H 0 "git commit -m \$'fix -n handling'"
 
+# 桁の足りない ANSI-C エスケープ・$'\n' の後ろのコマンド・echo -e
+check $H 2 $'IFS=$\'\\0\' read -r x < f; git commit --no-verify -m x'
+check $H 2 $'echo $\'\\x4\' ; git commit -n -m x'
+check $H 2 $'bash -c $\'echo a\\ngit commit --no-verify -m x\''
+check $H 2 $'echo -e \'git commit --no-verify -m x\' | bash'
+check $H 0 $'echo $\'\\0\' ; git commit -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'
