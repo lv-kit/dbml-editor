@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { organization } from '$lib/server/db/schema';
 import {
 	createPendingOrganizationCookie,
@@ -61,7 +61,7 @@ export const actions: Actions = {
 			const [existingOrganization] = await locals.db
 				.select({ id: organization.id })
 				.from(organization)
-				.where(eq(organization.slug, organizationSlug));
+				.where(and(eq(organization.slug, organizationSlug), isNull(organization.deletedAt)));
 			if (existingOrganization) {
 				return fail(409, {
 					name: name,

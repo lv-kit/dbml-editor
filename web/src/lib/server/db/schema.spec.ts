@@ -26,8 +26,13 @@ describe('D1 schema', () => {
 		const projectConfig = getTableConfig(project);
 
 		expect(organizationConfig.columns.find((column) => column.name === 'slug')?.isUnique).toBe(
-			true
+			false
 		);
+		expect(
+			organizationConfig.indexes
+				.filter((index) => index.config.unique)
+				.map((index) => index.config.name)
+		).toEqual(['organization_slug_active_unique']);
 		expect(
 			userConfig.indexes
 				.filter((index) => index.config.unique)
