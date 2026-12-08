@@ -102,6 +102,22 @@ check $H 2 'git config core.hooksPath unset && git commit -m x'
 check $H 2 'git config set core.hooksPath /dev/null && git commit -m x'
 check $H 0 'git config get core.hooksPath && git commit -m x'
 
+# git config: --show-origin / --default があっても書き込みは書き込み
+check $H 2 'git config core.hooksPath x --show-origin && git commit -m x'
+check $H 2 'git config core.hooksPath --default && git commit -m x'
+check $H 0 'git config --list --show-origin && git commit -m x'
+# 値を取るオプション(-f / --file / --type など)の値は、最初の位置引数と数えない
+check $H 0 'git config -f .git/config get core.hooksPath && git commit -m x'
+check $H 0 'git config --file .git/config list && git commit -m x'
+check $H 2 'git config --type path core.hooksPath x && git commit -m x'
+check $H 2 'git config -f .git/config core.hooksPath x && git commit -m x'
+
+# printf の変換エラー・展開できない前段
+check $H 2 $'printf \'%*s x\\ngit commit --no-verify -m y\\n\' notanum | bash'
+check $H 2 $'printf \'cat <<-EOF\\n\\tx\\n\\tEOF\\ngit commit -n -m x\\n\' | bash'
+check $H 2 'command -p git commit --no-verify -m x'
+check $H 2 'sudo -E -u root git commit -n -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

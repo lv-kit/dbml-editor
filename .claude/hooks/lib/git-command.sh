@@ -261,7 +261,13 @@ _gc_command_start() {
         k=$((k + 1))
         while [ "$k" -lt "$nt" ] && [ "${toks[k]}" = "-p" ]; do k=$((k + 1)); done
         continue ;;
-      '{' | '}' | '!' | if | then | else | elif | fi | while | until | do | done | command | builtin | exec | nohup | setsid)
+      command | builtin | exec | nohup | setsid)
+        k=$((k + 1))
+        while [ "$k" -lt "$nt" ]; do
+          case "${toks[k]}" in -?* | --) k=$((k + 1)) ;; *) break ;; esac
+        done
+        continue ;;
+      '{' | '}' | '!' | if | then | else | elif | fi | while | until | do | done)
         k=$((k + 1)); continue ;;
       sudo | doas | env | nice | timeout | xargs | stdbuf | ionice)
         k=$((k + 1)); _gc_skip_wrapper_options "$t"; continue ;;
@@ -271,83 +277,75 @@ _gc_command_start() {
 }
 
 # 呼び出し元の toks / k / nt を使い、ラッパーのオプションを読み飛ばして k を進める
+# 値を取るオプションはラッパーごとに異なる(例: -E は xargs では値を取るが sudo では取らない)
 _gc_skip_wrapper_options() { # <ラッパー名>
-  local wrapper="$1" t
+  local wrapper="$1" t value_short="" value_long=""
+  case "$wrapper" in
+    sudo | doas)
+      value_short=" -u -g -h -p -C -D -R -T -r -t -U "
+      value_long=" --user --group --host --prompt --chdir --chroot --role --type --other-user --close-from --command-timeout " ;;
+    env) value_short=" -u -C -S "; value_long=" --unset --chdir --split-string " ;;
+    nice) value_short=" -n "; value_long=" --adjustment " ;;
+    timeout) value_short=" -s -k "; value_long=" --signal --kill-after " ;;
+    xargs)
+      value_short=" -a -d -E -e -I -i -L -l -n -P -s "
+      value_long=" --arg-file --delimiter --eof --replace --max-lines --max-args --max-procs --max-chars " ;;
+    stdbuf) value_short=" -i -o -e "; value_long=" --input --output --error " ;;
+    ionice) value_short=" -c -n -p -P -u "; value_long=" --class --classdata --pid --pgid --uid " ;;
+  esac
   while [ "$k" -lt "$nt" ]; do
     t=${toks[k]}
     if [ "$wrapper" = env ] && [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then _gc_note_assignment "$t"; k=$((k + 1)); continue; fi
     case "$t" in
-      -u | -g | -h | -p | -C | -D | -R | -T | -r | -t | -U | -n | -I | -L | -P | -s | -d | -E | -c | -k | --signal)
-        k=$((k + 2)) ;;
-      -*) k=$((k + 1)) ;;
+      --) k=$((k + 1)); break ;;
+      --*=*) k=$((k + 1)) ;;
+      --*)
+        case "$value_long" in
+          *" $t "*) k=$((k + 2)) ;;
+          *) k=$((k + 1)) ;;
+        esac ;;
+      -?*)
+        case "$value_short" in
+          *" $t "*) k=$((k + 2)) ;;
+          *) k=$((k + 1)) ;;
+        esac ;;
       *) break ;;
     esac
   done
   if [ "$wrapper" = timeout ] && [ "$k" -lt "$nt" ]; then k=$((k + 1)); fi
 }
 
-# printf の書式を展開する。フィールド幅・精度に 4 桁以上の数(または * に渡す 4 桁以上の引数)があると、
-# 巨大な文字列を作って hook が長時間止まる(タイムアウトは rc=2 にならず、後ろの保護対象コマンドが通る)。
-# そのため、大きな数は 1 に置き換えてから展開する(引数が 200 個を超える場合は検査できないものとして中止する)。
-# 結果は _GC_PRINTF_OUT に入れ、展開できなければ 1 を返す。
-_GC_PRINTF_OUT=""
-_gc_printf_expand() { # <書式> <引数...>
-  local format="$1" arg
-  local -a args=()
-  shift
-  local wide='(%[^a-zA-Z%]*)[0-9]{4,}' number='^[[:space:]]*[-+]?([0-9]+|0[xX][0-9a-fA-F]+)[[:space:]]*$' count=0
-  while [[ "$format" =~ $wide ]]; do
-    format=${format/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]}1"}
-  done
-  # * は幅・精度を引数から取る。10 進・16 進・符号付き・先頭空白など形式を問わず、数値風の引数はすべて 1 にする
-  # (書式は引数を使い切るまで繰り返されるので、引数の数にも上限を設ける)
-  for arg in "$@"; do
-    count=$((count + 1))
-    if [ "$count" -gt 200 ]; then GIT_PARSE_ABORT=1; return 1; fi
-    if [[ "$format" == *"*"* ]] && [[ "$arg" =~ $number ]]; then args+=(1); else args+=("$arg"); fi
-  done
-  if [ "${#args[@]}" -gt 0 ]; then
-    printf -v _GC_PRINTF_OUT -- "$format" "${args[@]}" 2>/dev/null
-  else
-    printf -v _GC_PRINTF_OUT -- "$format" 2>/dev/null
-  fi
-}
-
-# パイプ前段 1 セグメントが、後段のシェルへ渡す文字列を作る(printf は書式、echo は -e 相当のエスケープを展開)
-# 呼び出し元の segs / stdins を参照する(動的スコープ)
-# 結果は _GC_PIPE_TEXT に入れる(サブシェルにすると GIT_PARSE_ABORT などの状態が失われる)
+# パイプで後段のシェルへ渡される前段 1 セグメントの内容を、_GC_PIPE_TEXT に入れる。
+# 解析できるのは、単純な echo(オプション -n -e -E は可)と、引数なしの cat(heredoc / here-string の内容)だけ。
+# それ以外(printf、グループ、ラッパー付き、ファイル引数付きの cat など)は、中身を正しく再現できないので、
+# 検査できないものとして GIT_PARSE_ABORT=1 にする(fail-closed)。
+# 引数なしの cat は入力をそのまま後段へ流すので、_GC_PIPE_CONTINUE=1 にして、さらに前段をさかのぼらせる。
 _GC_PIPE_TEXT=""
-_gc_pipe_source_text() { # <セグメント番号>
-  local idx="$1" first_token j text="" out k nt
-  local -a toks=() fargs=()
+_GC_PIPE_CONTINUE=0
+_gc_pipe_source_text() { # <セグメント番号> (呼び出し元の segs / stdins を参照する)
+  local idx="$1" first_token j text="" out nt
+  local -a toks=()
+  _GC_PIPE_TEXT=""
+  _GC_PIPE_CONTINUE=0
   IFS=$GIT_CALL_SEP read -r -a toks <<<"${segs[idx]}" || true
   nt=${#toks[@]}
-  k=0
-  # 先頭の代入・予約語・ラッパー(command / env / nice -n 5 / sudo -u root など)を飛ばして、実際のコマンドを見つける
-  _gc_command_start
-  first_token=${toks[k]-}
-  j=$((k + 1))
+  first_token=${toks[0]-}
+  j=1
   case "${first_token##*/}" in
-    printf)
-      if [ "${toks[j]-}" = "--" ]; then j=$((j + 1)); fi
-      while [ "$j" -lt "$nt" ]; do fargs+=("${toks[j]}"); j=$((j + 1)); done
-      if [ "${#fargs[@]}" -gt 0 ]; then
-        text=${fargs[*]}
-        if _gc_printf_expand "${fargs[@]}"; then text=$_GC_PRINTF_OUT; fi
-      fi
-      ;;
     echo)
       while [[ "${toks[j]-}" =~ ^-[neE]+$ ]]; do j=$((j + 1)); done
       while [ "$j" -lt "$nt" ]; do text="$text ${toks[j]}"; j=$((j + 1)); done
       if printf -v out '%b' "$text" 2>/dev/null; then text=$out; fi
       ;;
+    cat)
+      if [ "$nt" -ne 1 ]; then GIT_PARSE_ABORT=1; return 0; fi
+      _GC_PIPE_CONTINUE=1
+      ;;
     *)
-      while [ "$j" -lt "$nt" ]; do text="$text ${toks[j]}"; j=$((j + 1)); done
+      GIT_PARSE_ABORT=1
+      return 0
       ;;
   esac
-  # 空白の連続は意味を変えずに圧縮する(printf の幅指定などで膨らんだ空白でトークナイザを遅くしない。切り詰めは後ろのコマンドを見失うので行わない)
-  text=${text//$'\t'/ }
-  while [[ "$text" == *"  "* ]]; do text=${text//  / }; done
   _GC_PIPE_TEXT="${stdins[idx]-}"$'\n'"$text"
 }
 
@@ -367,7 +365,7 @@ _gc_collect() {
   for item in ${_GC_STDIN[@]+"${_GC_STDIN[@]}"}; do stdins+=("$item"); done
   for item in ${_GC_PIPED[@]+"${_GC_PIPED[@]}"}; do pipeds+=("$item"); done
 
-  local seg t base inner j a sub gdir stdin_text cur_no piped_text piped_idx group_start group_end group_open m nest
+  local seg t base inner j a sub gdir stdin_text cur_no piped_idx shell_reads_stdin
   local -a toks rec
   for seg in ${segs[@]+"${segs[@]}"}; do
     cur_no=$seg_no
@@ -409,51 +407,36 @@ _gc_collect() {
         fi
         ;;
       bash | sh | zsh | dash | ksh)
-        # here-string / heredoc で渡された本文はシェルが実行する
-        if [ -n "$stdin_text" ]; then _gc_collect "$stdin_text" $((depth + 1)) "$cwd"; fi
-        # パイプで渡された場合は、前段の標準入力と引数(echo "..." | bash 等)をスクリプトとして扱う
-        # (多段パイプは、パイプで繋がる前段をすべてさかのぼる)
-        piped_idx=$cur_no
-        while [ "${pipeds[piped_idx]-0}" = 1 ] && [ "$piped_idx" -gt 0 ]; do
-          group_end=$((piped_idx - 1))
-          group_start=$group_end
-          case "${segs[group_end]}" in
-            '}') group_open='{' ;;
-            'done') group_open='for while until' ;;
-            'fi') group_open='if' ;;
-            'esac') group_open='case' ;;
-            *) group_open='' ;;
-          esac
-          if [ -n "$group_open" ]; then
-            # 同じ終端語が現れるたびに深さを増やし、開始語で減らして、対応する開始位置を探す
-            nest=0
-            for ((m = group_end - 1; m >= 0; m--)); do
-              if [ "${segs[m]}" = "${segs[group_end]}" ]; then
-                nest=$((nest + 1))
-              else
-                case " $group_open " in
-                  *" ${segs[m]%%"$GIT_CALL_SEP"*} "*)
-                    if [ "$nest" -eq 0 ]; then group_start=$m; break; fi
-                    nest=$((nest - 1)) ;;
-                esac
-              fi
-            done
-          fi
-          for ((m = group_start; m <= group_end; m++)); do
-            _gc_pipe_source_text "$m"
-            _gc_collect "$_GC_PIPE_TEXT" $((depth + 1)) "$cwd"
-          done
-          piped_idx=$group_start
-        done
+        # スクリプトを標準入力から読むのは、-c も script ファイルも無いとき
+        shell_reads_stdin=1
         j=$((k + 1))
         while [ "$j" -lt "$nt" ]; do
           a=${toks[j]}
-          if [[ "$a" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]] && [ $((j + 1)) -lt "$nt" ]; then
-            _gc_collect "${toks[j+1]}" $((depth + 1)) "$cwd"
+          if [[ "$a" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
+            shell_reads_stdin=0
+            if [ $((j + 1)) -lt "$nt" ]; then _gc_collect "${toks[j+1]}" $((depth + 1)) "$cwd"; fi
             break
           fi
+          case "$a" in
+            -o | +o | -O | +O) j=$((j + 2)); continue ;;
+            -*) ;;
+            *) shell_reads_stdin=0; break ;;
+          esac
           j=$((j + 1))
         done
+        if [ "$shell_reads_stdin" -eq 1 ]; then
+          # here-string / heredoc で渡された本文はシェルが実行する
+          if [ -n "$stdin_text" ]; then _gc_collect "$stdin_text" $((depth + 1)) "$cwd"; fi
+          # パイプで渡された前段の内容(echo "..." | bash など)。再現できない前段は検査できないものとして止める
+          piped_idx=$cur_no
+          while [ "${pipeds[piped_idx]-0}" = 1 ] && [ "$piped_idx" -gt 0 ] && [ "$GIT_PARSE_ABORT" -eq 0 ]; do
+            piped_idx=$((piped_idx - 1))
+            _gc_pipe_source_text "$piped_idx"
+            if [ "$GIT_PARSE_ABORT" -eq 1 ]; then break; fi
+            _gc_collect "$_GC_PIPE_TEXT" $((depth + 1)) "$cwd"
+            if [ "$_GC_PIPE_CONTINUE" -eq 0 ]; then break; fi
+          done
+        fi
         ;;
       export | declare | typeset | readonly | local)
         j=$((k + 1))
@@ -492,7 +475,9 @@ _gc_collect() {
           local cfg_read=0 cfg_hit=0 cfg_first=1 m
           for ((m = j + 1; m < nt; m++)); do
             case "${toks[m]}" in
-              --get | --get-all | --get-regexp | --list | -l | --unset | --unset-all | --show-origin | --default) cfg_read=1 ;;
+              --get | --get-all | --get-regexp | --list | -l | --unset | --unset-all) cfg_read=1 ;;
+              # 値を取るオプションの値は、位置引数(サブコマンド・キー)と数えない
+              -f | --file | --blob | --type | --default | --comment | --fixed-value) m=$((m + 1)) ;;
               -*) ;;
               *)
                 # git 2.46 以降のサブコマンド(get / list / unset など)は、config 直後の最初の位置引数のときだけ読み取り
