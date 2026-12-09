@@ -99,8 +99,9 @@
 		<rect x="34" y="54" width="46" height="5" rx="2.5" class="fill-syntax-keyword" />
 		<rect x="34" y="66" width="30" height="5" rx="2.5" class="fill-syntax-type" />
 		<rect x="34" y="78" width="38" height="5" rx="2.5" class="fill-syntax-type" />
-		<text x="34" y="108" class="fill-primary font-mono" font-size="10" font-weight="600">.dbml</text
-		>
+		<text x="34" y="108" class="fill-primary font-mono" font-size="10" font-weight="600">
+			.dbml
+		</text>
 		<g class="stroke-primary" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 			<path d="M104 58h30m-5-5 5 5-5 5" />
 			<path d="M134 84h-30m5-5-5 5 5 5" />

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n.js';
 	import { HEADER_HEIGHT, ROW_HEIGHT } from './dbml-diagram-layout';
 	import {
 		keepLastValidDiagram,

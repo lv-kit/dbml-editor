@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import { messages, type Locale } from '$lib/i18n';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { messages, type Locale } from '#lib/i18n.js';
 	import {
 		checkForUpdate,
 		describeUpdateError,
 		formatUpdateMessage,
 		type AvailableUpdate
-	} from '$lib/updater';
+	} from '#lib/updater.js';
 
 	interface Props {
 		locale: Locale;

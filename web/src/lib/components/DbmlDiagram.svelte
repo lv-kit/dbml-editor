@@ -1121,9 +1121,9 @@
 			>
 				<Minus class="size-4" />
 			</button>
-			<span class="w-11 text-center font-mono text-xs text-muted-foreground tabular-nums"
-				>{zoomLevel}%</span
-			>
+			<span class="w-11 text-center font-mono text-xs text-muted-foreground tabular-nums">
+				{zoomLevel}%
+			</span>
 			<button
 				type="button"
 				class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

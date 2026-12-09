@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { CircleHelp } from '@lucide/svelte';
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n.js';
 
 	let { locale }: { locale: Locale } = $props();
 	let text = $derived(messages[locale]);

@@ -37,10 +37,11 @@
 		<li class="flex items-center gap-2" aria-current="step">
 			<span
 				class="inline-flex size-6 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground"
-				>1</span
 			>
-			<span class="font-medium text-foreground"
-				>法人情報
+				1
+			</span>
+			<span class="font-medium text-foreground">
+				法人情報
 				<span class="sr-only">（現在のステップ）</span>
 			</span>
 			<span aria-hidden="true" class="h-px w-8 bg-border"></span>
@@ -48,8 +49,9 @@
 		<li class="flex items-center gap-2">
 			<span
 				class="inline-flex size-6 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground"
-				>2</span
 			>
+				2
+			</span>
 			<span class="text-muted-foreground">アカウント情報 </span>
 		</li>
 	</ol>

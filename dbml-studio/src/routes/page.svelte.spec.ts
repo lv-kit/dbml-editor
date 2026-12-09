@@ -1,11 +1,11 @@
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { isTauriRuntime, openDbmlFile, saveDbmlFile, saveDbmlFileAs } from '$lib/file-system';
-import { LOCALE_STORAGE_KEY } from '$lib/i18n';
+import { isTauriRuntime, openDbmlFile, saveDbmlFile, saveDbmlFileAs } from '#lib/file-system.js';
+import { LOCALE_STORAGE_KEY } from '#lib/i18n.js';
 import StudioPage from './+page.svelte';
 
-vi.mock('$lib/file-system', { spy: true });
+vi.mock('#lib/file-system.js', { spy: true });
 vi.mock('@tauri-apps/api/window', () => ({
 	getCurrentWindow: () => ({
 		onCloseRequested: () => Promise.resolve(() => {})

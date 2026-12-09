@@ -27,9 +27,9 @@
 		data-state={state}
 	>
 		<span class="size-1.5 rounded-full {dotClass[state]}" aria-hidden="true"></span>
-		<span class="max-sm:sr-only {state === 'unsaved' ? 'text-foreground' : ''}"
-			>{labels[state]}</span
-		>
+		<span class="max-sm:sr-only {state === 'unsaved' ? 'text-foreground' : ''}">
+			{labels[state]}
+		</span>
 	</span>
 	{#if hasError}
 		<span

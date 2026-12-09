@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Laptop, Moon, Sun, X } from '@lucide/svelte';
-	import { isLocale, LOCALES, messages, type Locale } from '$lib/i18n';
-	import { isTauriRuntime } from '$lib/file-system';
-	import { isThemePreference, type ThemePreference } from '$lib/theme';
+	import { isLocale, LOCALES, messages, type Locale } from '#lib/i18n.js';
+	import { isTauriRuntime } from '#lib/file-system.js';
+	import { isThemePreference, type ThemePreference } from '#lib/theme.js';
 	import UpdateSection from './UpdateSection.svelte';
 
 	interface Props {

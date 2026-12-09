@@ -1,15 +1,15 @@
 import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { messages, type Locale } from '$lib/i18n';
-import type { ThemePreference } from '$lib/theme';
+import { messages, type Locale } from '#lib/i18n.js';
+import type { ThemePreference } from '#lib/theme.js';
 const { isTauriRuntime } = vi.hoisted(() => ({ isTauriRuntime: vi.fn(() => false) }));
 
 const { checkForUpdate } = vi.hoisted(() => ({ checkForUpdate: vi.fn() }));
 
-vi.mock('$lib/file-system', () => ({ isTauriRuntime }));
-vi.mock('$lib/updater', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/updater')>()),
+vi.mock('#lib/file-system.js', () => ({ isTauriRuntime }));
+vi.mock('#lib/updater.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/updater.js')>()),
 	checkForUpdate
 }));
 
