@@ -31,7 +31,7 @@ pnpm run dev
 
 `pnpm run db:migrate` は Wrangler のローカル D1 に `web/migrations/` の migration を適用する。ローカルデータは `.wrangler/` に保存される。`web/compose.yaml` はアプリコンテナのみを定義し、D1 は Wrangler がローカルでエミュレートする。
 
-デプロイ用 D1 は別途 Cloudflare で作成し、返された ID を `web/wrangler.production.jsonc` に設定する。このファイルは Git 管理外である。デプロイ時は `WRANGLER_CONFIG=wrangler.production.jsonc pnpm run build` でビルドし（アダプターが `main` と `assets` を含むデプロイ設定を `.svelte-kit/cloudflare/worker/wrangler.json` に生成し、`.wrangler/deploy/config.json` から参照させる）、続けて `wrangler deploy` を使う。設定例では Worker preview URL を無効にし、本番 D1 をプレビュー実行から共有しない。プレビューを使う場合は専用 D1 を割り当てる。`web/wrangler.jsonc` のゼロ ID はローカル専用で、デプロイには使わない。
+デプロイ用 D1 は別途 Cloudflare で作成し、返された ID を `web/wrangler.production.jsonc` に設定する。このファイルは Git 管理外である。デプロイ時は **必ず** `WRANGLER_CONFIG=wrangler.production.jsonc pnpm run build` でビルドし（未設定だと `wrangler.jsonc` のローカル用 D1 ID でビルドされる）（アダプターが `main` と `assets` を含むデプロイ設定を `.svelte-kit/cloudflare/worker/wrangler.json` に生成し、`.wrangler/deploy/config.json` から参照させる）、続けて `wrangler deploy` を使う。設定例では Worker preview URL を無効にし、本番 D1 をプレビュー実行から共有しない。プレビューを使う場合は専用 D1 を割り当てる。`web/wrangler.jsonc` のゼロ ID はローカル専用で、デプロイには使わない。
 
 `web/` を変更したときはコンテナ内検証を行う（`AGENTS.md`）:
 
@@ -74,7 +74,7 @@ E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pn
 | 対象                   | コマンド                                                                                     |
 | ---------------------- | -------------------------------------------------------------------------------------------- |
 | web ビルド             | `pnpm run build`（出力 `.svelte-kit/cloudflare/`）                                           |
-| web ローカルプレビュー | `pnpm run preview`（`wrangler dev`、port 4173）                                              |
+| web ローカルプレビュー | `pnpm run build` のあと `pnpm run preview`（`wrangler dev`、port 4173）                     |
 | Cloudflare 型生成      | `pnpm run gen`（`wrangler types`）。`pnpm run check` も先頭で実行する                        |
 | studio ビルド          | `pnpm run tauri:build` / `tauri:build:mac`（`.app`）/ `tauri:build:windows`（`nsis`, `msi`） |
 | Storybook              | `pnpm run storybook`（port 6006）/ `pnpm run build-storybook`                                |

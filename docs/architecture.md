@@ -63,7 +63,7 @@
 |---|---|---|
 | web 開発 | `pnpm run dev`（`web/`） | Vite dev server |
 | web ビルド | `pnpm run build` | `.svelte-kit/cloudflare/` |
-| web プレビュー | `pnpm run preview` | `wrangler dev`（port 4173） |
+| web プレビュー | `pnpm run build` のあと `pnpm run preview` | `wrangler dev`（port 4173。ビルドが生成する `.wrangler/deploy/config.json` の設定を使う） |
 | studio 開発 | `pnpm run tauri:dev` | Tauri devUrl `http://localhost:1420` |
 | studio ビルド | `pnpm run tauri:build`（`:mac` / `:windows` あり） | Tauri バンドル |
 
