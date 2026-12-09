@@ -1,0 +1,38 @@
+#!/bin/bash
+# コミット前の検査。ステージ済みの変更だけを対象にする。
+#   web/          : prettier --check(ステージ済みの追加・変更・名前変更ファイル)
+#   dbml-studio/  : pnpm run check(svelte-check。prettier 未導入のため)
+# 全量の lint / テストは /ci-all で担保する。Claude Code に依存せず、git 自体が実行する。
+set -euo pipefail
+LC_ALL=C
+export LC_ALL
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+web_files=()
+studio=0
+while IFS= read -r -d '' path; do
+  case "$path" in
+    web/*) web_files+=("${path#web/}") ;;
+    dbml-studio/*) studio=1 ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "${#web_files[@]}" -gt 0 ]; then
+  echo "[pre-commit] web/: prettier --check (${#web_files[@]} files)" >&2
+  (cd web && pnpm exec prettier --check "${web_files[@]}") || {
+    echo "[pre-commit] prettier --check に失敗しました。pnpm exec prettier --write で整形してからコミットしてください。" >&2
+    exit 1
+  }
+fi
+
+if [ "$studio" -eq 1 ]; then
+  echo "[pre-commit] dbml-studio/: pnpm run check" >&2
+  (cd dbml-studio && pnpm run check) || {
+    echo "[pre-commit] dbml-studio の pnpm run check に失敗しました。原因を修正してからコミットしてください。" >&2
+    exit 1
+  }
+fi
+
+exit 0

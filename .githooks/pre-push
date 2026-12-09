@@ -1,0 +1,30 @@
+#!/bin/bash
+# push 前の検査。保護ブランチ(main / master / develop)への force push(履歴の書き換え)と削除を拒否する。
+# 通常の fast-forward の push は、ここでは止めない(PR 経由の運用は GitHub の branch protection が担う)。
+# Claude Code に依存せず、git 自体が実行する。
+set -euo pipefail
+LC_ALL=C
+export LC_ALL
+
+ZERO=0000000000000000000000000000000000000000
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main | refs/heads/master | refs/heads/develop) ;;
+    *) continue ;;
+  esac
+
+  if [ "$local_sha" = "$ZERO" ]; then
+    echo "[pre-push] 保護ブランチ ${remote_ref#refs/heads/} の削除は禁止です。" >&2
+    exit 1
+  fi
+  # 新規作成(リモートに無い)は通す
+  if [ "$remote_sha" = "$ZERO" ]; then continue; fi
+  # リモートの先頭が、push する履歴の祖先でなければ、履歴の書き換え(force push)
+  if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+    echo "[pre-push] 保護ブランチ ${remote_ref#refs/heads/} への force push(履歴の書き換え)は禁止です。" >&2
+    exit 1
+  fi
+done
+
+exit 0
