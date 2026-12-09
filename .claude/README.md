@@ -62,6 +62,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 運用上の誤ブロック:
 
 - 引用符の外に、`--no-verify` や `core.hooksPath` を含む文字列を書いたとき（`echo --no-verify` は許可、`git log --grep --no-verify` は拒否）。引用符の中は見ないが、`-c` の値と `GIT_CONFIG_*` だけは引用符の中も見るため、コミットメッセージなどの引用符の中にそのまま書いた `-c core.hooksPath` も拒否する
+- `git config --type path core.hooksPath` のように、値を取るオプションの値を語として数える照会は、値の設定とみなして拒否する（`--get` を付けると許可）
 - 引用符の中身を除くので、複数行にまたがる引用符の途中に区切り文字があるコマンドは、区切りの位置がずれることがある
 - `git push -f origin "main"` のように、ブランチ名を引用符で囲んだ force push は、ブランチ名を認識できない（現在のブランチが保護ブランチなら拒否する。そうでなければ pre-push と branch protection が止める）
 - `git commit -m x -- -n`（pathspec）や `echo git commit -n` のように、実際には検証 hook を飛ばさない形でも、`-n` を拒否することがある

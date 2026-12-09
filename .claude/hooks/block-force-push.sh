@@ -52,7 +52,15 @@ while IFS= read -r seg; do
   fi
 
   # push オプションの値(-o ci.skip / --push-option x)は、refspec ではないので除く
-  seg=$(printf '%s' "$seg" | sed -E 's/[[:space:]](-o|--push-option)[[:space:]]+[^[:space:]]+/ /g')
+  # (-fo X / -uo X のように、他の短いオプションと結合した -o も含む)
+  seg=$(printf '%s' "$seg" | sed -E 's/[[:space:]](-[A-Za-z]*o|--push-option)[[:space:]]+[^[:space:]]+/ /g')
+
+  # matching refspec(`:`)とワイルドカード refspec(`refs/heads/*`)の force は、ローカルの保護ブランチで
+  # リモートを上書きし得るので、--all と同じく止める
+  if { [ "$forced" -eq 1 ] || printf '%s' "$seg" | grep -Eq '(^|[[:space:]])\+'; } &&
+    printf '%s' "$seg" | grep -Eq '(^|[[:space:]+])(:|[^[:space:]]*\*[^[:space:]]*)([[:space:]]|$)'; then
+    block "matching / ワイルドカード refspec の force push は禁止です。"
+  fi
 
   # 保護ブランチの名前が refspec に現れる: main / +main / HEAD:main / refs/heads/main / heads/main / :main
   # feature/main のように、前に別のパス要素が付くものは対象外
