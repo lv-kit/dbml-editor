@@ -77,6 +77,11 @@ HOOK_CWD="$REPO/on-feature" check $H 2 'git push -f origin HEAD:refs/heads/*'
 HOOK_CWD="$REPO/on-feature" check $H 2 'git push -fu origin :'
 HOOK_CWD="$REPO/on-feature" check $H 0 'git push origin :feature'
 
+# 5周目: バックスラッシュ付き・大文字の git
+check $H 2 '\git push -f origin main'
+check $H 2 'GIT push -f origin main'
+check $H 2 'sudo -u git git push -f origin main'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"

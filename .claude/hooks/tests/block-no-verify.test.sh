@@ -97,6 +97,25 @@ check $H 0 'git -C /tmp/configs config --get core.hooksPath'
 check $H 2 'git -C /tmp/configs config core.hooksPath /dev/null'
 check $H 0 'git -C /tmp/configs config core.hooksPath'
 
+# 5周目の指摘: git のグローバルオプション・ラッパー・大文字・バックスラッシュ越しの config
+check $H 2 'git --attr-source HEAD config core.hooksPath /dev/null'
+check $H 2 'git --no-pager config core.hooksPath /x'
+check $H 2 'git --git-dir /x config core.hooksPath /x'
+check $H 2 'git -C a -C b config core.hooksPath /x'
+check $H 2 'sudo -u git git config core.hooksPath /x'
+check $H 2 'find . -maxdepth 0 -name git -exec git config core.hooksPath /x {} +'
+check $H 2 '\git config core.hooksPath /x'
+check $H 2 'GIT config core.hooksPath /x'
+check $H 2 '\git commit --no-verify'
+check $H 2 'GIT commit -n -m x'
+check $H 0 'git --attr-source HEAD config --get core.hooksPath'
+check $H 0 'git config get --all core.hooksPath'
+check $H 0 'git config user.name core'
+check $H 0 'git config --global user.name core'
+check $H 0 'git config --remove-section core.x'
+check $H 0 'git config --remove-section corefoo'
+check $H 2 'git config remove-section CORE'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"

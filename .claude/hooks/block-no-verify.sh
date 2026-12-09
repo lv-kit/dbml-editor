@@ -42,14 +42,14 @@ fi
 # 区切りごとに、git を含む呼び出しを判定する
 while IFS= read -r seg; do
   # git の語(パス付きも可)が無い区切りは対象外
-  printf '%s' "$seg" | grep -Eq '(^|[[:space:]/])git([[:space:]]|$)' || continue
+  printf '%s' "$seg" | grep -Eiq '(^|[[:space:]/\\])git([[:space:]]|$)' || continue
 
   # --no-verify(省略形 --no-v 以降)。引数の位置を問わず、git のどのサブコマンドでも止める
   if printf '%s' "$seg" | grep -Eiq '(^|[[:space:]])--no-v(e|er|eri|erif|erify)?([[:space:]=]|$)'; then
     block "--no-verify による検証 hook の回避は禁止です。"
   fi
   # git commit の -n(--no-verify の短縮形)。-nm や -anm のように他のフラグと結合した形も止める
-  if printf '%s' "$seg" | grep -Eq '(^|[[:space:]/])git([[:space:]]+(-[Cc][[:space:]]*[^[:space:]]+|--?[A-Za-z][^[:space:]]*))*[[:space:]]+commit([[:space:]]|$)' &&
+  if printf '%s' "$seg" | grep -Eiq '(^|[[:space:]/\\])git([[:space:]]+(-[Cc][[:space:]]*[^[:space:]]+|--?[A-Za-z][^[:space:]]*))*[[:space:]]+commit([[:space:]]|$)' &&
     printf '%s' "$seg" | grep -Eq '[[:space:]]-[A-Za-mo-z]*n[A-Za-z]*([[:space:]]|$)'; then
     block "git commit -n(--no-verify)による検証 hook の回避は禁止です。"
   fi
@@ -57,24 +57,13 @@ while IFS= read -r seg; do
   # 拒否する形を列挙せず、許可する形を限定する。読み取りの形(場所・形式のオプション、読み取り操作、名前 1 つ)に
   # 完全に一致するときだけ許可し、core.hooksPath に触れるそれ以外の git config はすべて拒否する。
   read -r -a seg_words <<<"$seg" || true
-  git_at=-1
+  # git の位置やグローバルオプションは解釈しない。区切りの中で、最初に語として完全一致する config の後ろを、引数として判定する
+  cfg_at=-1
   for ((i = 0; i < ${#seg_words[@]}; i++)); do
-    case "${seg_words[i]##*/}" in git) git_at=$i; break ;; esac
+    if [ "${seg_words[i]}" = config ]; then cfg_at=$i; break; fi
   done
-  if [ "$git_at" -ge 0 ]; then
-    # git のグローバルオプション(値を取る -C / -c など)を読み飛ばして、サブコマンドを探す
-    j=$((git_at + 1))
-    sub=""
-    while [ "$j" -lt "${#seg_words[@]}" ]; do
-      w=${seg_words[j]}
-      case "$w" in
-        -C | -c | --git-dir | --work-tree | --namespace | --config-env | --super-prefix | --exec-path) j=$((j + 2)) ;;
-        -*) j=$((j + 1)) ;;
-        *) sub=$w; break ;;
-      esac
-    done
-    if [ "$sub" = config ]; then
-      cfg_args=("${seg_words[@]:j+1}")
+  if [ "$cfg_at" -ge 0 ]; then
+      cfg_args=("${seg_words[@]:cfg_at+1}")
       has_hookspath=0
       has_section_op=0
       has_core=0
@@ -93,7 +82,7 @@ while IFS= read -r seg; do
         esac
         case "$lw" in
           # 場所・形式・読み取りのオプションと操作だけが、読み取りの形に含まれる
-          --global | --local | --system | --worktree | --show-origin | --show-scope | --type=* | -z | --null | --name-only | --includes | --no-includes | --bool | --int | --path | --get | --get-all | --get-regexp | --get-urlmatch | --list | -l | get | list) ;;
+          --global | --local | --system | --worktree | --show-origin | --show-scope | --type=* | -z | --null | --name-only | --includes | --no-includes | --bool | --int | --path | --get | --get-all | --get-regexp | --get-urlmatch | --list | -l | get | list | --all | --regexp | --show-names | --value=*) ;;
           *hookspath*) ;;
           *) allowed=0 ;;
         esac
@@ -104,7 +93,6 @@ while IFS= read -r seg; do
       if [ "$has_hookspath" -eq 1 ] && { [ "$allowed" -eq 0 ] || [ "$names" -ne 1 ]; }; then
         block "git config による core.hooksPath の変更・削除は禁止です(許可するのは、名前 1 つの読み取りだけ)。"
       fi
-    fi
   fi
 done < <(printf '%s\n' "$STRIPPED" | tr ';&|' '\n\n\n')
 

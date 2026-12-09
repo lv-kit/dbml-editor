@@ -32,7 +32,7 @@ BASE_DIR=$(hook_input_field block-force-push "$INPUT" '.cwd // empty')
 if [ -z "$BASE_DIR" ] || [ ! -d "$BASE_DIR" ]; then BASE_DIR=${CLAUDE_PROJECT_DIR:-.}; fi
 
 while IFS= read -r seg; do
-  printf '%s' "$seg" | grep -Eq '(^|[[:space:]/])git([[:space:]]|$)' || continue
+  printf '%s' "$seg" | grep -Eiq '(^|[[:space:]/\\])git([[:space:]]|$)' || continue
   printf '%s' "$seg" | grep -Eq '[[:space:]]push([[:space:]]|$)' || continue
   # dry-run は何も変更しない
   if printf '%s' "$seg" | grep -Eq '[[:space:]](-n|--dry-run)([[:space:]]|$)'; then continue; fi

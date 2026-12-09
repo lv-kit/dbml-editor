@@ -43,7 +43,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 
 ブロック系 hook の判定:
 
-- block-no-verify: `--no-verify`（省略形 `--no-v` 以降を含む）、`git commit` の `-n`（`-nm` など結合フラグを含む）、`-c` 指定や `GIT_CONFIG_KEY_n` / `GIT_CONFIG_PARAMETERS` による `core.hooksPath` の差し替え、`--config-env` による差し替え、`git config` による `core.hooksPath` の変更・削除と、`core` セクションの削除・改名（`remove-section` / `rename-section`。オプションの位置は問わない）を拒否する。`git config` で `core.hooksPath` に触れるときは、拒否する形を列挙せず、許可する形を限定する: 場所・形式のオプション（`--global` / `--local` / `--system` / `--worktree` / `--show-origin` / `--type=` など）と読み取りの操作（`--get` / `--get-all` / `--get-regexp` / `--list` / `-l` / `get` / `list`）に続けて、名前 1 つだけを書いた形だけを許可し、名前の後ろに語がある形（値・`--get`・`config` など）はすべて拒否する。`git commit -m "fix -n"` のように引用符の中にある文字列、`git push -n`（dry-run）、`git log -n 3` は拒否しない
+- block-no-verify: `--no-verify`（省略形 `--no-v` 以降を含む）、`git commit` の `-n`（`-nm` など結合フラグを含む）、`-c` 指定や `GIT_CONFIG_KEY_n` / `GIT_CONFIG_PARAMETERS` による `core.hooksPath` の差し替え、`--config-env` による差し替え、`git config` による `core.hooksPath` の変更・削除と、`core` セクションの削除・改名（`remove-section` / `rename-section`。オプションの位置は問わない）を拒否する。`git config` の判定は、`git` の位置や、その前後のグローバルオプション・ラッパー（`sudo` / `find -exec` など）を解釈せず、区切りの中で最初に語として完全一致する `config` の後ろの語だけを見る。`core.hooksPath` に触れるときは、拒否する形を列挙せず、許可する形を限定する: 場所・形式のオプション（`--global` / `--local` / `--system` / `--worktree` / `--show-origin` / `--type=` など）と読み取りの操作（`--get` / `--get-all` / `--get-regexp` / `--list` / `-l` / `get` / `list`）に続けて、名前 1 つだけを書いた形だけを許可し、名前の後ろに語がある形（値・`--get`・`config` など）はすべて拒否する。`git commit -m "fix -n"` のように引用符の中にある文字列、`git push -n`（dry-run）、`git log -n 3` は拒否しない
 - block-force-push: `main` / `master` / `develop` への force（`-f` / `--force` / `--force-with-lease` / 結合フラグ）、`+refspec`、`--mirror`、`--all` / `--branches` の force、削除（`--delete` / `:main`）を拒否する。ブランチ名を省略した force push と、`HEAD` / `@` を指定した force push は、現在のブランチが保護ブランチなら拒否する（`-o` / `--push-option` の値は refspec として数えない）。`feature/main` のようなブランチ名は保護対象にしない。`git push -n` は検査しない
 - detect-secrets: 行ではなく値単位で判定する。引用符付き・バッククォート・クォート無しの `.env` 形式を検出し、環境変数参照（`process.env`、CI の `secrets.*` / `vars.*` など）、`<...>` や `your-*` などのプレースホルダ、UI ラベル（空白・非 ASCII・先頭大文字の 1 語）の値は許可する。出力に値は表示しない。`.env` 形式の値は、空白の直前の `#` だけをコメントとして扱う。CI の `secrets.*` などの参照は、識別子らしい名前だけを許可する（16 文字以上の 16 進文字列は実値として検出する）。対象外は `.env.example`、Markdown（`.md` / `.mdx`）、プロジェクト直下の `.claude/hooks/tests/**`（fixture にダミー値を含むため。`..` を含むパスと、任意位置の同名ディレクトリは除外しない）。
 
@@ -55,6 +55,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 - 変数・コマンド置換・`xargs` 経由の引数（`x=--no-verify; git commit -m x $x`）
 - 別名（`git -c alias.c=commit c -n`）、`HOME=` / `GIT_CONFIG_GLOBAL=` の差し替え、`--git-dir` / `GIT_DIR=` による別リポジトリの指定
 - 別の Bash 呼び出しで設定した環境変数や `git config`
+- `git config --add include.path <file>` のように、取り込んだファイルの中で `core.hooksPath` を設定する間接的な差し替え
 - 値が空の `core.hooksPath` の設定（引用符の中身を見ないので、値の語が 0 個になる）
 - block-force-push が現在のブランチを調べるときは、入力 JSON の `cwd` だけを使う（`git -C <dir> push -f` や `cd <dir> && git push -f` は反映しない）
 - `git --no-verify` は git 自体が hook を飛ばすので、`.githooks` では防げない。PreToolUse の正規表現だけが頼り
