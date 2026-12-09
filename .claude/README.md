@@ -56,6 +56,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 - 別名（`git -c alias.c=commit c -n`）、`HOME=` / `GIT_CONFIG_GLOBAL=` の差し替え、`--git-dir` / `GIT_DIR=` による別リポジトリの指定
 - 別の Bash 呼び出しで設定した環境変数や `git config`
 - `git config --add include.path <file>` のように、取り込んだファイルの中で `core.hooksPath` を設定する間接的な差し替え
+- 引用符の除去が、エスケープ・コメント・heredoc を区別しないために、ずれて見逃す形（`git commit -m "a\"" --no-verify "b"`、引用符の外の `\"` が対になる `echo \"; git commit --no-verify; echo \"`、コメントや heredoc の中のアポストロフィが、後ろの引用符と対になる形）
 - 値が空の `core.hooksPath` の設定（引用符の中身を見ないので、値の語が 0 個になる）
 - block-force-push が現在のブランチを調べるときは、入力 JSON の `cwd` だけを使う（`git -C <dir> push -f` や `cd <dir> && git push -f` は反映しない）
 - `git --no-verify` は git 自体が hook を飛ばすので、`.githooks` では防げない。PreToolUse の正規表現だけが頼り

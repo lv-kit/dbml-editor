@@ -27,7 +27,7 @@ block() { # <理由>
 # 引用符(単一・二重)の中身を空にし、改行を ; に揃える。複数行にまたがる引用も扱うため、改行は一度 \001 にする
 # 正規化: 行継続(バックスラッシュ + 改行)は行をつなぐ。残ったバックスラッシュは、シェルが取り除くので除く
 # (git \config や core.hooks\Path は、git には config / core.hooksPath として届く)。改行は \001 に一度置き換える
-CMD_JOINED=$(printf '%s' "$CMD" | tr '\n' '\001' | sed -E $'s/\\\\\001//g')
+CMD_JOINED=$(printf '%s' "$CMD" | tr '\n' '\001' | sed -E $'s/\\\\\\\\//g; s/\\\\\001//g')
 STRIPPED=$(printf '%s' "$CMD_JOINED" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g" | tr -d '\\' | tr '\001' ';')
 RAW_LOWER=$(printf '%s' "$CMD_JOINED" | tr -d '\\' | tr '\001' ' ' | tr 'A-Z' 'a-z')
 

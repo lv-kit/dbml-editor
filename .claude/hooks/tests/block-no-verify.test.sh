@@ -134,6 +134,12 @@ check $H 2 'git -C config config core.hooksPath /x'
 check $H 0 'echo config; git config core.hooksPath'
 check $H 0 'digit config core.hooksPath x'
 
+# 7周目の指摘: 偶数個のバックスラッシュで終わる行は、行継続ではない(次の行は別のコマンド)
+check $H 2 $'echo a\\\\\ngit commit --no-verify'
+check $H 2 $'echo a\\\\\\\\\ngit commit --no-verify'
+check $H 0 $'echo a\\\\\\\ngit status'
+check $H 2 $'echo a\\\\\\\n  git commit --no-verify'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"

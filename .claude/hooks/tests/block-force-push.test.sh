@@ -89,6 +89,10 @@ check $H 2 'git push -f origin ma\in'
 check $H 2 'git \push -f origin main'
 check $H 0 $'git push \\\n  -u origin feature/x'
 
+# 7周目
+check $H 2 $'echo a\\\\\ngit push -f origin main'
+check $H 0 $'echo a\\\\\\\ngit status'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"
