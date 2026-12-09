@@ -1,5 +1,5 @@
 <script lang="ts">
-	import DocArticle from '$lib/components/doc/DocArticle.svelte';
+	import DocArticle from '#lib/components/doc/DocArticle.svelte';
 </script>
 
 <DocArticle>

@@ -11,20 +11,20 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import type { RequestEvent } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
 import {
 	authAccount,
 	authRateLimit,
 	authSession,
 	authUser,
 	authVerification
-} from '$lib/server/db/schema';
-import { resolveAuthEnvironment, type AuthEnvironment } from './auth-environment';
+} from '#lib/server/db/schema.js';
+import type { AuthEnvironment } from './auth-environment';
+import { getDatabaseBinding, getRuntimeEnvironment } from './runtime-environment';
 import { acquireAuthEmailLock, findMagicLinkEmail, releaseAuthEmailLock } from './auth-email-lock';
 import {
 	claimBusinessUserFromMagicLink,
 	isMagicLinkVerificationPath
-} from '$lib/server/auth-user-link';
+} from '#lib/server/auth-user-link.js';
 
 interface EmailBinding {
 	send(message: {
@@ -72,10 +72,7 @@ export function createAuth(event: RequestEvent) {
 	const accountLockKey = (account: { userId: string; providerId: string; accountId: string }) =>
 		`${account.userId}:${account.providerId}:${account.accountId}`;
 	const accountOwnerLockKey = (userId: string, providerId: string) => `${userId}:${providerId}`;
-	const source = resolveAuthEnvironment(
-		event.platform?.env as AuthEnvironment | undefined,
-		env as AuthEnvironment
-	);
+	const source = getRuntimeEnvironment();
 	const secret = readString(source, 'BETTER_AUTH_SECRET');
 	const baseURL = readString(source, 'BETTER_AUTH_URL');
 	if (!secret || secret.length < 32) {
@@ -90,7 +87,7 @@ export function createAuth(event: RequestEvent) {
 	const microsoftClientId = readString(source, 'MICROSOFT_CLIENT_ID');
 	const microsoftClientSecret = readString(source, 'MICROSOFT_CLIENT_SECRET');
 
-	const database = drizzle(event.platform!.env.DB, {
+	const database = drizzle(getDatabaseBinding(), {
 		schema: {
 			user: authUser,
 			session: authSession,

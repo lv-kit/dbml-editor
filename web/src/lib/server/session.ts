@@ -1,6 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-import { env } from '$env/dynamic/private';
-import { resolveAuthEnvironment, type AuthEnvironment } from './auth-environment';
+import { getRuntimeEnvironment } from './runtime-environment';
 
 const PENDING_ORGANIZATION_COOKIE_NAME = 'pending_organization';
 const PENDING_ORGANIZATION_DURATION_SECONDS = 60 * 10;
@@ -14,8 +13,8 @@ interface PendingOrganizationPayload extends PendingOrganization {
 	uid: string;
 }
 
-function getSecret(platformEnvironment?: AuthEnvironment): Uint8Array {
-	const source = resolveAuthEnvironment(platformEnvironment, env as AuthEnvironment);
+function getSecret(): Uint8Array {
+	const source = getRuntimeEnvironment();
 	const secret = source['BETTER_AUTH_SECRET'];
 	if (typeof secret !== 'string' || secret.length < 32)
 		throw new Error('BETTER_AUTH_SECRET must be at least 32 characters');
@@ -23,14 +22,13 @@ function getSecret(platformEnvironment?: AuthEnvironment): Uint8Array {
 }
 
 export async function createPendingOrganizationCookie(
-	payload: PendingOrganizationPayload,
-	platformEnvironment?: AuthEnvironment
+	payload: PendingOrganizationPayload
 ): Promise<string> {
 	const token = await new SignJWT({ ...payload })
 		.setProtectedHeader({ alg: 'HS256' })
 		.setIssuedAt()
 		.setExpirationTime(`${PENDING_ORGANIZATION_DURATION_SECONDS}s`)
-		.sign(getSecret(platformEnvironment));
+		.sign(getSecret());
 	return token;
 }
 
@@ -40,11 +38,10 @@ export async function createPendingOrganizationCookie(
  */
 export async function readPendingOrganizationCookie(
 	cookie: string,
-	uid: string,
-	platformEnvironment?: AuthEnvironment
+	uid: string
 ): Promise<PendingOrganization | null> {
 	try {
-		const { payload } = await jwtVerify(cookie, getSecret(platformEnvironment));
+		const { payload } = await jwtVerify(cookie, getSecret());
 		const { name, slug } = payload;
 		if (payload['uid'] !== uid || typeof name !== 'string' || typeof slug !== 'string') {
 			return null;

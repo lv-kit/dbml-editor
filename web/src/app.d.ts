@@ -2,23 +2,6 @@
 // for information about these interfaces
 declare global {
 	namespace App {
-		interface Platform {
-			env: Env & {
-				EMAIL?: {
-					send(message: {
-						from: string;
-						to: string;
-						subject: string;
-						text: string;
-						html: string;
-					}): Promise<{ messageId: string }>;
-				};
-			};
-			ctx: ExecutionContext;
-			caches: CacheStorage;
-			cf?: IncomingRequestCfProperties;
-		}
-
 		// interface Error {}
 		interface Locals {
 			session: {
@@ -28,7 +11,7 @@ declare global {
 				emailVerified: boolean;
 				sessionEpoch: number;
 			} | null;
-			db: import('$lib/server/db').DbClient;
+			db: import('#lib/server/db/index.js').DbClient;
 		}
 		interface PageData {
 			providers?: import('./auth').ProviderAvailability[];

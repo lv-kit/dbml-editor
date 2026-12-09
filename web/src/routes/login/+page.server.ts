@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { getProviderAvailability } from '../../auth';
-import { getSafeReturnTo } from '$lib/return-to';
-import { user, normalizedUserEmail } from '$lib/server/db/schema';
+import { getSafeReturnTo } from '#lib/return-to.js';
+import { user, normalizedUserEmail } from '#lib/server/db/schema.js';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
 
@@ -50,7 +50,7 @@ export const load: PageServerLoad = async (event) => {
 		}
 	}
 
-	const providers = getProviderAvailability(event);
+	const providers = getProviderAvailability();
 	const returnTo = getSafeReturnTo(
 		event.url.searchParams.get('returnTo'),
 		event.url.origin,

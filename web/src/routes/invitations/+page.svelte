@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { formatJapanDate, memberRoleLabel } from '$lib/members';
-	import { Button } from '$lib/components/ui/button';
-	import { Card } from '$lib/components/ui/card';
-	import { Alert, AlertDescription } from '$lib/components/ui/alert';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { formatJapanDate, memberRoleLabel } from '#lib/members.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Card } from '#lib/components/ui/card/index.js';
+	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { Building2, Mail } from '@lucide/svelte';
 
 	let { data, form } = $props();

@@ -2,10 +2,10 @@ import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { ComponentProps } from 'svelte';
-import { isFileSystemAccessSupported, openDbmlFile } from '$lib/file-system';
+import { isFileSystemAccessSupported, openDbmlFile } from '#lib/file-system.js';
 import ProjectPage from './+page.svelte';
 
-vi.mock('$lib/file-system', { spy: true });
+vi.mock('#lib/file-system.js', { spy: true });
 // Outside the router, beforeNavigate never fires, so the test captures the registered callback.
 const navigationHooks = vi.hoisted(() => ({
 	beforeNavigate: null as ((navigation: FakeNavigation) => void) | null

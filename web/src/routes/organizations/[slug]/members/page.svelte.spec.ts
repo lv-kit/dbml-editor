@@ -2,11 +2,15 @@ import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { ComponentProps } from 'svelte';
-import type { ActionResult, SubmitFunction } from '@sveltejs/kit';
+import type { ActionResult, SubmitFunction } from '$app/forms';
 import MembersPage from './+page.svelte';
 
 const nextResult = vi.hoisted(() => ({
-	current: { type: 'success', status: 200 } as ActionResult
+	current: {
+		type: 'success',
+		status: 200,
+		location: '/organizations/example/members'
+	} as ActionResult
 }));
 
 // The real enhance posts with fetch and decodes the response with the client app's transport,
@@ -74,7 +78,12 @@ describe('/organizations/[slug]/members page', () => {
 	});
 
 	it('puts the role select back to the current role when the update is rejected', async () => {
-		nextResult.current = { type: 'failure', status: 403, data: { error: '権限がありません' } };
+		nextResult.current = {
+			type: 'failure',
+			status: 403,
+			location: '/organizations/example/members',
+			data: { error: '権限がありません' }
+		};
 		await renderAsOwner();
 		const roleSelect = page.getByRole('combobox', { name: '佐藤 花子の権限' });
 
@@ -84,7 +93,11 @@ describe('/organizations/[slug]/members page', () => {
 	});
 
 	it('keeps the chosen role when the update succeeds', async () => {
-		nextResult.current = { type: 'success', status: 200 };
+		nextResult.current = {
+			type: 'success',
+			status: 200,
+			location: '/organizations/example/members'
+		};
 		await renderAsOwner();
 		const roleSelect = page.getByRole('combobox', { name: '佐藤 花子の権限' });
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import DocArticle from '$lib/components/doc/DocArticle.svelte';
-	import DocCode from '$lib/components/doc/DocCode.svelte';
+	import DocArticle from '#lib/components/doc/DocArticle.svelte';
+	import DocCode from '#lib/components/doc/DocCode.svelte';
 
 	const basicSample = `Table users {
   id integer [primary key]

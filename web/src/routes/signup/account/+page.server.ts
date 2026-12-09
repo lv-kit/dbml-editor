@@ -1,17 +1,17 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { user, normalizedUserEmail } from '$lib/server/db/schema';
+import { user, normalizedUserEmail } from '#lib/server/db/schema.js';
 import { eq, and, isNull } from 'drizzle-orm';
 import {
 	PENDING_ORGANIZATION_COOKIE_NAME,
 	readPendingOrganizationCookie,
 	type PendingOrganization
-} from '$lib/server/session';
-import { createOrganizationWithOwnerAccount } from '$lib/server/services/organization-creation';
+} from '#lib/server/session.js';
+import { createOrganizationWithOwnerAccount } from '#lib/server/services/organization-creation.js';
 import {
 	isDuplicateOrganizationSlugError,
 	isDuplicateUserAuthIdError,
 	isDuplicateUserEmailError
-} from '$lib/server/services/unique-constraint-errors';
+} from '#lib/server/services/unique-constraint-errors.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
@@ -36,7 +36,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, locals, cookies, platform }) => {
+	default: async ({ request, locals, cookies }) => {
 		const session = locals.session;
 
 		// Verify user is authenticated
@@ -82,11 +82,7 @@ export const actions: Actions = {
 		if (userType === 'corporate') {
 			const pendingOrganizationCookie = cookies.get(PENDING_ORGANIZATION_COOKIE_NAME);
 			pendingOrganization = pendingOrganizationCookie
-				? await readPendingOrganizationCookie(
-						pendingOrganizationCookie,
-						session.uid,
-						platform?.env as Record<string, unknown> | undefined
-					)
+				? await readPendingOrganizationCookie(pendingOrganizationCookie, session.uid)
 				: null;
 			if (!pendingOrganization) {
 				return fail(403, {

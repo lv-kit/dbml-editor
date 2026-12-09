@@ -1,16 +1,15 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, isNull } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
-import { organization, user } from '$lib/server/db/schema';
-import { canManageMembers, validateEmail, validateMemberRole } from '$lib/members';
-import { resolveAuthEnvironment, type AuthEnvironment } from '$lib/server/auth-environment';
-import { sendOrganizationInvitationEmail } from '$lib/server/invitation-email';
+import { organization, user } from '#lib/server/db/schema.js';
+import { canManageMembers, validateEmail, validateMemberRole } from '#lib/members.js';
+import { getRuntimeEnvironment } from '#lib/server/runtime-environment.js';
+import { sendOrganizationInvitationEmail } from '#lib/server/invitation-email.js';
 import {
 	createOrganizationInvitation,
 	listOrganizationPendingInvitations,
 	revokeOrganizationInvitation,
 	type InvitationCreationResult
-} from '$lib/server/services/organization-invitation';
+} from '#lib/server/services/organization-invitation.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const CREATION_FAILURES: Record<
@@ -83,7 +82,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 };
 
 export const actions: Actions = {
-	create: async ({ request, params, locals, platform }) => {
+	create: async ({ request, params, locals }) => {
 		const resolved = await resolveManagedOrganization(locals, params.slug);
 		if (!resolved.session) return fail(401, { error: '認証が必要です' });
 		if (!resolved.organization) return fail(404, { error: '組織が見つかりません' });
@@ -118,10 +117,10 @@ export const actions: Actions = {
 			return fail(failure.status, { error: failure.message });
 		}
 
-		const emailSent = await sendOrganizationInvitationEmail(
-			resolveAuthEnvironment(platform?.env as AuthEnvironment | undefined, env as AuthEnvironment),
-			{ to: result.email, organizationName: resolved.organization.name }
-		);
+		const emailSent = await sendOrganizationInvitationEmail(getRuntimeEnvironment(), {
+			to: result.email,
+			organizationName: resolved.organization.name
+		});
 		return { success: true, result: 'created' as const, emailSent };
 	},
 

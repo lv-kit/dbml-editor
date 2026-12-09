@@ -1,6 +1,6 @@
 import { and, eq, gt, lte } from 'drizzle-orm';
-import { authEmailLock, authVerification } from '$lib/server/db/schema';
-import type { DbClient } from '$lib/server/db';
+import { authEmailLock, authVerification } from '#lib/server/db/schema.js';
+import type { DbClient } from '#lib/server/db/index.js';
 
 const AUTH_EMAIL_LOCK_DURATION_MS = 30_000;
 

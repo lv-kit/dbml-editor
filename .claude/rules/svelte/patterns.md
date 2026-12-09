@@ -19,7 +19,7 @@ paths:
 
 - サーバ専用処理は `+page.server.ts` / `+server.ts` / `src/lib/server/**` に置く（`.claude/rules/common/patterns.md`）
 - ロード関数の戻り値・フォームアクションの入力は境界で検証する
-- 環境変数は `$env/dynamic/private`（サーバ）/ `$env/static/public`（公開）を用途で使い分ける
+- 環境変数は `src/env.ts` で宣言し、`$app/env/private`（サーバ）/ `$app/env/public`（公開）から読む。Cloudflare の binding は `cloudflare:workers` の `env` から読む
 
 ## UI
 

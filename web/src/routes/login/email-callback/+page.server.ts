@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { getSafeReturnTo } from '$lib/return-to';
+import { getSafeReturnTo } from '#lib/return-to.js';
 import { getProviderAvailability } from '../../../auth';
 import type { PageServerLoad } from './$types';
 
@@ -10,7 +10,7 @@ export const load: PageServerLoad = (event) => {
 	const returnTo = getSafeReturnTo(url.searchParams.get('returnTo'), url.origin, '/signup');
 	return {
 		returnTo,
-		providers: getProviderAvailability(event),
+		providers: getProviderAvailability(),
 		linked: url.searchParams.get('linked') === '1'
 	};
 };

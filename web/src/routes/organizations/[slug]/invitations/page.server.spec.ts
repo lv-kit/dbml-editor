@@ -1,10 +1,10 @@
 import { resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { eq } from 'drizzle-orm';
-import { createDb, type DbClient } from '$lib/server/db';
-import { applyLocalD1Migrations } from '$lib/server/db/local-d1-migrations';
-import { authUser, organization, organizationInvitation, user } from '$lib/server/db/schema';
+import { createDb, type DbClient } from '#lib/server/db/index.js';
+import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
+import { authUser, organization, organizationInvitation, user } from '#lib/server/db/schema.js';
 import { actions, load } from './+page.server';
 
 // ロール別の許可・拒否は services/organization-invitation.spec.ts が網羅しているため、
@@ -13,6 +13,11 @@ import { actions, load } from './+page.server';
 type TestSession = { uid: string; email: string } | null;
 type LoadEvent = Parameters<typeof load>[0];
 type ActionEvent = Parameters<typeof actions.create>[0];
+
+vi.mock('#lib/server/runtime-environment.js', () => ({
+	getRuntimeEnvironment: () => ({}),
+	getDatabaseBinding: () => undefined
+}));
 
 describe('organization invitation management route boundaries with local D1', () => {
 	let dispose: (() => Promise<void>) | undefined;
@@ -83,12 +88,11 @@ describe('organization invitation management route boundaries with local D1', ()
 	function actionEvent(session: TestSession, slug: string, form: Record<string, string>) {
 		const formData = new FormData();
 		for (const [key, value] of Object.entries(form)) formData.set(key, value);
-		// アクションはこのイベントスタブの request、params、locals、platform だけを読む。
+		// アクションはこのイベントスタブの request、params、locals だけを読む。
 		return {
 			request: new Request(pageUrl(slug), { method: 'POST', body: formData }),
 			params: { slug },
-			locals: { session, db },
-			platform: { env: {} }
+			locals: { session, db }
 		} as unknown as ActionEvent;
 	}
 

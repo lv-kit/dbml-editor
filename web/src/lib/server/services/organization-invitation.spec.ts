@@ -1,10 +1,10 @@
 import { resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { and, eq } from 'drizzle-orm';
-import { applyLocalD1Migrations } from '$lib/server/db/local-d1-migrations';
-import { createDb, type DbClient } from '$lib/server/db';
-import { authUser, organization, organizationInvitation, user } from '$lib/server/db/schema';
+import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
+import { createDb, type DbClient } from '#lib/server/db/index.js';
+import { authUser, organization, organizationInvitation, user } from '#lib/server/db/schema.js';
 import { createOrganizationRepository, deleteOrganization } from './organization';
 import {
 	acceptOrganizationInvitation,
@@ -21,6 +21,13 @@ import {
 } from '../../../routes/invitations/+page.server';
 
 type Session = { uid: string; email: string; emailVerified: boolean };
+
+const mocks = vi.hoisted(() => ({ workerEnvironment: {} as Record<string, unknown> }));
+
+vi.mock('#lib/server/runtime-environment.js', () => ({
+	getRuntimeEnvironment: () => mocks.workerEnvironment,
+	getDatabaseBinding: () => mocks.workerEnvironment.DB
+}));
 
 describe('organization invitations with local D1', () => {
 	let dispose: (() => Promise<void>) | undefined;
@@ -102,7 +109,7 @@ describe('organization invitations with local D1', () => {
 	}) {
 		const formData = new FormData();
 		for (const [key, value] of Object.entries(params.form ?? {})) formData.set(key, value);
-		// The actions and load only read request, params, locals, url, and platform from this stub.
+		// The actions and load only read request, params, locals, and url from this stub.
 		return {
 			request: new Request(`https://example.test/organizations/${params.slug}/invitations`, {
 				method: 'POST',
@@ -110,8 +117,7 @@ describe('organization invitations with local D1', () => {
 			}),
 			params: { slug: params.slug },
 			url: new URL(`https://example.test/organizations/${params.slug}/invitations`),
-			locals: { session: params.session, db },
-			platform: { env: {} }
+			locals: { session: params.session, db }
 		} as unknown as Parameters<typeof organizationInvitationActions.create>[0] &
 			Parameters<typeof organizationInvitationLoad>[0];
 	}

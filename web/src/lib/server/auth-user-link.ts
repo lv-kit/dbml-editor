@@ -1,6 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm';
-import { user, normalizedUserEmail } from '$lib/server/db/schema';
-import type { DbClient } from '$lib/server/db';
+import { user, normalizedUserEmail } from '#lib/server/db/schema.js';
+import type { DbClient } from '#lib/server/db/index.js';
 
 export interface VerifiedMagicLinkUser {
 	id: string;

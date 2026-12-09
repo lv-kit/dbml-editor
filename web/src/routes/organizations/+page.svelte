@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import { Card } from '$lib/components/ui/card';
-	import { Alert, AlertDescription } from '$lib/components/ui/alert';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Card } from '#lib/components/ui/card/index.js';
+	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { Building2, Plus, Users } from '@lucide/svelte';
 
 	let { data } = $props();

@@ -1,11 +1,11 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { organization, user } from '$lib/server/db/schema';
+import { organization, user } from '#lib/server/db/schema.js';
 import { and, eq, isNull } from 'drizzle-orm';
 import {
 	createOrganizationRepository,
 	addOrganizationAdmin,
 	deleteOrganization
-} from '$lib/server/services/organization';
+} from '#lib/server/services/organization.js';
 import type { Actions, PageServerLoad } from './$types';
 
 async function getCurrentUser(event: { locals: App.Locals }) {

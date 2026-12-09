@@ -45,7 +45,7 @@ fi
 if [ -n "$HITS" ]; then
   echo "[ブロック] 秘密情報のハードコードが疑われます:" >&2
   printf '%s\n' "$HITS" >&2
-  echo "env 経由（\$env/dynamic/private 等）で参照してください（正本: .claude/rules/common/security.md）。" >&2
+  echo "env 経由（src/env.ts で宣言し \$app/env/private から読む等）で参照してください（正本: .claude/rules/common/security.md）。" >&2
   exit 2
 fi
 exit 0

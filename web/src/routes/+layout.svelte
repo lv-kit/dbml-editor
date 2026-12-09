@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { locales, localizeHref } from '$lib/paraglide/runtime';
+	import { locales, localizeHref } from '#lib/paraglide/runtime.js';
 	import './layout.css';
-	import favicon from '$lib/assets/favicon.svg';
+	import favicon from '#lib/assets/favicon.svg';
 	import { onMount, setContext } from 'svelte';
-	import AppHeader from '$lib/components/AppHeader.svelte';
-	import { shouldShowAppHeader } from '$lib/app-navigation';
+	import AppHeader from '#lib/components/AppHeader.svelte';
+	import { shouldShowAppHeader } from '#lib/app-navigation.js';
 	import {
 		LEGACY_THEME_STORAGE_KEY,
 		THEME_STORAGE_KEY,
@@ -13,7 +13,7 @@
 		resolveDarkMode,
 		resolveThemePreference,
 		type ThemePreference
-	} from '$lib/theme';
+	} from '#lib/theme.js';
 
 	let { children, data } = $props();
 

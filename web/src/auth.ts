@@ -1,6 +1,5 @@
-import { env } from '$env/dynamic/private';
-import type { RequestEvent } from '@sveltejs/kit';
-import { resolveAuthEnvironment, type AuthEnvironment } from '$lib/server/auth-environment';
+import type { AuthEnvironment } from '#lib/server/auth-environment.js';
+import { getRuntimeEnvironment } from '#lib/server/runtime-environment.js';
 
 export interface ProviderAvailability {
 	id: 'google' | 'microsoft' | 'email';
@@ -9,20 +8,13 @@ export interface ProviderAvailability {
 	registrationReady: boolean;
 }
 
-function resolveEnv(event?: RequestEvent): AuthEnvironment {
-	return resolveAuthEnvironment(
-		event?.platform?.env as AuthEnvironment | undefined,
-		env as AuthEnvironment
-	);
-}
-
 function getString(source: AuthEnvironment, key: string): string {
 	const value = source[key];
 	return typeof value === 'string' ? value : '';
 }
 
-export function getProviderAvailability(event?: RequestEvent): ProviderAvailability[] {
-	const source = resolveEnv(event);
+export function getProviderAvailability(): ProviderAvailability[] {
+	const source = getRuntimeEnvironment();
 	const authReady =
 		getString(source, 'BETTER_AUTH_SECRET').length >= 32 &&
 		Boolean(getString(source, 'BETTER_AUTH_URL'));

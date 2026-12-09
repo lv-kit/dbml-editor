@@ -1,11 +1,11 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { and, eq, isNull } from 'drizzle-orm';
-import { organization } from '$lib/server/db/schema';
+import { organization } from '#lib/server/db/schema.js';
 import {
 	createPendingOrganizationCookie,
 	PENDING_ORGANIZATION_COOKIE_NAME,
 	PENDING_ORGANIZATION_DURATION_SECONDS
-} from '$lib/server/session';
+} from '#lib/server/session.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -18,7 +18,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, locals, cookies, platform }) => {
+	default: async ({ request, locals, cookies }) => {
 		const session = locals.session;
 		if (!session?.uid || !session.email) {
 			return fail(401, { name: '', slug: '', error: '認証が必要です' });
@@ -71,10 +71,11 @@ export const actions: Actions = {
 			}
 
 			// The organization is created together with its owner at the account step.
-			const pendingOrganizationCookie = await createPendingOrganizationCookie(
-				{ uid: session.uid, name: organizationName, slug: organizationSlug },
-				platform?.env as Record<string, unknown> | undefined
-			);
+			const pendingOrganizationCookie = await createPendingOrganizationCookie({
+				uid: session.uid,
+				name: organizationName,
+				slug: organizationSlug
+			});
 			cookies.set(PENDING_ORGANIZATION_COOKIE_NAME, pendingOrganizationCookie, {
 				path: '/',
 				httpOnly: true,

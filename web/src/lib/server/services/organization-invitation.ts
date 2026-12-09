@@ -1,14 +1,14 @@
 import { and, asc, eq, exists, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
-import { canInviteWithRole, type MemberRole } from '$lib/members';
+import { canInviteWithRole, type MemberRole } from '#lib/members.js';
 import {
 	authUser,
 	normalizedUserEmail,
 	organization,
 	organizationInvitation,
 	user
-} from '$lib/server/db/schema';
-import type { DbClient } from '$lib/server/db';
+} from '#lib/server/db/schema.js';
+import type { DbClient } from '#lib/server/db/index.js';
 import { isDuplicatePendingInvitationError } from './unique-constraint-errors';
 
 export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -168,7 +168,7 @@ function respondableInvitationCondition(now: Date) {
 /**
  * The inviter is still an active member of the organization whose current role may send an
  * invitation with this role, so a demoted or removed inviter's invitations can no longer be used.
- * The role rule mirrors `canInviteWithRole` in `$lib/members`; change both together.
+ * The role rule mirrors `canInviteWithRole` in `#lib/members.js`; change both together.
  */
 function inviterStillAuthorizedCondition(db: DbClient) {
 	const currentInviter = alias(user, 'current_inviter');

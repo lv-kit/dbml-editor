@@ -4,7 +4,9 @@ import { SAVE_FAILED_MESSAGE, SESSION_EXPIRED_MESSAGE, interpretSaveResult } fro
 
 describe('interpretSaveResult', () => {
 	it('treats a success result as saved', () => {
-		expect(interpretSaveResult({ type: 'success', status: 200 })).toEqual({ saved: true });
+		expect(
+			interpretSaveResult({ type: 'success', status: 200, location: '/projects/project-1' })
+		).toEqual({ saved: true });
 	});
 
 	it('shows the server message for a failure result', () => {
@@ -12,6 +14,7 @@ describe('interpretSaveResult', () => {
 			interpretSaveResult({
 				type: 'failure',
 				status: 403,
+				location: '/projects/project-1',
 				data: { error: 'このプロジェクトを編集する権限がありません' }
 			})
 		).toEqual({
@@ -21,11 +24,20 @@ describe('interpretSaveResult', () => {
 	});
 
 	it('falls back to a generic message when a failure has no error text', () => {
-		expect(interpretSaveResult({ type: 'failure', status: 400 })).toEqual({
+		expect(
+			interpretSaveResult({ type: 'failure', status: 400, location: '/projects/project-1' })
+		).toEqual({
 			saved: false,
 			message: SAVE_FAILED_MESSAGE
 		});
-		expect(interpretSaveResult({ type: 'failure', status: 400, data: { error: 42 } })).toEqual({
+		expect(
+			interpretSaveResult({
+				type: 'failure',
+				status: 400,
+				location: '/projects/project-1',
+				data: { error: 42 }
+			})
+		).toEqual({
 			saved: false,
 			message: SAVE_FAILED_MESSAGE
 		});
@@ -39,10 +51,12 @@ describe('interpretSaveResult', () => {
 	});
 
 	it('treats an error result as not saved', () => {
-		expect(interpretSaveResult({ type: 'error', error: new Error('boom') })).toEqual({
-			saved: false,
-			message: SAVE_FAILED_MESSAGE
-		});
+		expect(interpretSaveResult({ type: 'error', error: { message: 'boom', status: 500 } })).toEqual(
+			{
+				saved: false,
+				message: SAVE_FAILED_MESSAGE
+			}
+		);
 	});
 
 	it('treats an unexpected result shape as not saved', () => {

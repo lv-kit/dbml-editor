@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { LogOut } from '@lucide/svelte';
-	import { authClient } from '$lib/auth-client';
-	import { NAVIGATION_ITEMS, activeNavigationSection } from '$lib/app-navigation';
+	import { authClient } from '#lib/auth-client.js';
+	import { NAVIGATION_ITEMS, activeNavigationSection } from '#lib/app-navigation.js';
 	import AppLogo from './AppLogo.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
 
@@ -55,7 +55,7 @@
 			isSigningOut = false;
 			return;
 		}
-		await invalidateAll();
+		await refreshAll();
 		await goto('/login');
 	}
 </script>

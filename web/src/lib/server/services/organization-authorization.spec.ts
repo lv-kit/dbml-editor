@@ -2,9 +2,9 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { eq } from 'drizzle-orm';
-import { applyLocalD1Migrations } from '$lib/server/db/local-d1-migrations';
-import { createDb, type DbClient } from '$lib/server/db';
-import { authUser, organization, user } from '$lib/server/db/schema';
+import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
+import { createDb, type DbClient } from '#lib/server/db/index.js';
+import { authUser, organization, user } from '#lib/server/db/schema.js';
 import {
 	addOrganizationAdmin,
 	createOrganizationRepository,
