@@ -116,6 +116,24 @@ check $H 0 'git config --remove-section core.x'
 check $H 0 'git config --remove-section corefoo'
 check $H 2 'git config remove-section CORE'
 
+# 6周目の指摘: バックスラッシュと行継続の正規化
+check $H 2 'git \config core.hooksPath /x'
+check $H 2 'git c\onfig core.hooksPath /x'
+check $H 2 'git config core.hooks\Path /x'
+check $H 2 'git config --unset core.hooks\Path'
+check $H 2 $'git commit \\\n  --no-verify -m x'
+check $H 2 $'git config \\\n  core.hooksPath /x'
+check $H 2 $'git \\\n  config core.hooksPath /x'
+check $H 2 'git commit \--no-verify -m x'
+check $H 2 'git \commit \-n -m y'
+check $H 2 'git -c core.hooks\Path=/x commit -m x'
+check $H 0 $'git commit \\\n  -m "fix" \\\n  --amend'
+check $H 0 $'echo a \\\n  b'
+check $H 0 'git -C config status'
+check $H 2 'git -C config config core.hooksPath /x'
+check $H 0 'echo config; git config core.hooksPath'
+check $H 0 'digit config core.hooksPath x'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"

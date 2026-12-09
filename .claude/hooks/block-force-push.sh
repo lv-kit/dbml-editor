@@ -26,7 +26,10 @@ block() { # <理由>
   exit 2
 }
 
-STRIPPED=$(printf '%s' "$CMD" | tr '\n' '\001' | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g" | tr '\001' ';')
+# 正規化: 行継続(バックスラッシュ + 改行)は行をつなぐ。残ったバックスラッシュは、シェルが取り除くので除く
+# (git \config や core.hooks\Path は、git には config / core.hooksPath として届く)。改行は \001 に一度置き換える
+CMD_JOINED=$(printf '%s' "$CMD" | tr '\n' '\001' | sed -E $'s/\\\\\001//g')
+STRIPPED=$(printf '%s' "$CMD_JOINED" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g" | tr -d '\\' | tr '\001' ';')
 
 BASE_DIR=$(hook_input_field block-force-push "$INPUT" '.cwd // empty')
 if [ -z "$BASE_DIR" ] || [ ! -d "$BASE_DIR" ]; then BASE_DIR=${CLAUDE_PROJECT_DIR:-.}; fi

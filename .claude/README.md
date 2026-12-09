@@ -39,7 +39,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 2. **`.githooks/`**: git 自体が実行するので、Claude Code・Codex など、どのツールから実行しても効く。`core.hooksPath` は SessionStart の `setup-git-hooks` が `.githooks` に固定する（手動で設定するときは、PreToolUse の block-no-verify が `core.hooksPath` の書き換えを拒否するので、Claude Code の Bash ではなく自分のターミナルで `git config core.hooksPath .githooks` を実行する）。`.githooks` はセッション開始時に自動で実行対象になるため、PR レビューでは `.githooks/` の変更を、コードの実行面として扱う。ローカルの `core.hooksPath` は毎セッション `.githooks` に戻す。グローバルの `core.hooksPath` や `.git/hooks` の hook を使っている場合、このリポジトリではそれらが実行されなくなる
    - pre-commit: ステージ済みの変更だけを検査する。`web/` の `.ts` / `.js` / `.svelte` / `.json` / `.css` / `.md` は `prettier --check`（先頭が `-` のパスはオプションとして解釈されないよう `./` を前置きする）、`dbml-studio/` の `.ts` / `.js` / `.svelte` を含むときは `pnpm run check`。それ以外の拡張子（`.sql` や `Dockerfile` など）と Rust は検査しない。pnpm や `node_modules` が無い環境では、失敗してコミットを止める（先に `pnpm install` を実行する）
    - pre-push: `main` / `master` / `develop` への push のうち、履歴の書き換え（non-fast-forward）と削除を拒否する
-3. **Claude Code の PreToolUse hook**: 引用符の中身を除き、`;` `&` `|` と改行で区切った `git` の呼び出し 1 つごとに、正規表現で判定するだけ。事故と明白な誤操作を止める層で、迂回は防がない
+3. **Claude Code の PreToolUse hook**: 行継続（バックスラッシュ + 改行）とバックスラッシュを取り除き、引用符の中身を除き、`;` `&` `|` と改行で区切った `git` の呼び出し 1 つごとに、正規表現で判定するだけ。事故と明白な誤操作を止める層で、迂回は防がない
 
 ブロック系 hook の判定:
 

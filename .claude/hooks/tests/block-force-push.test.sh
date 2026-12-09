@@ -82,6 +82,13 @@ check $H 2 '\git push -f origin main'
 check $H 2 'GIT push -f origin main'
 check $H 2 'sudo -u git git push -f origin main'
 
+# 6周目: バックスラッシュと行継続
+check $H 2 $'git push \\\n  -f origin main'
+check $H 2 'git push \-f origin main'
+check $H 2 'git push -f origin ma\in'
+check $H 2 'git \push -f origin main'
+check $H 0 $'git push \\\n  -u origin feature/x'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"
