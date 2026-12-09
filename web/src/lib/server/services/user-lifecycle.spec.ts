@@ -1,14 +1,14 @@
 import { resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { and, eq, isNull } from 'drizzle-orm';
-import { createDb, type DbClient } from '$lib/server/db';
-import { applyLocalD1Migrations } from '$lib/server/db/local-d1-migrations';
-import { authUser, organization, project, user } from '$lib/server/db/schema';
+import { createDb, type DbClient } from '#lib/server/db/index.js';
+import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
+import { authUser, organization, project, user } from '#lib/server/db/schema.js';
 import {
 	createPendingOrganizationCookie,
 	PENDING_ORGANIZATION_COOKIE_NAME
-} from '$lib/server/session';
+} from '#lib/server/session.js';
 import { createOrganizationRepository, deleteOrganization } from './organization';
 import { isDuplicateUserAuthIdError, isDuplicateUserEmailError } from './unique-constraint-errors';
 import { actions as memberActions } from '../../../routes/organizations/[slug]/members/+page.server';
@@ -17,7 +17,17 @@ import { load as signupLoad } from '../../../routes/signup/+page.server';
 import { actions as signupOrganizationActions } from '../../../routes/signup/organization/+page.server';
 
 const testOnlySigningKey = 'test-only-signing-key-for-local-d1'.padEnd(48, '-');
-const platformEnvironment = { BETTER_AUTH_SECRET: testOnlySigningKey };
+const mocks = vi.hoisted(() => ({ workerEnvironment: {} as Record<string, unknown> }));
+
+vi.mock('#lib/server/runtime-environment.js', () => ({
+	getRuntimeEnvironment: () => mocks.workerEnvironment,
+	getDatabaseBinding: () => mocks.workerEnvironment.DB
+}));
+
+beforeEach(() => {
+	for (const key of Object.keys(mocks.workerEnvironment)) delete mocks.workerEnvironment[key];
+	mocks.workerEnvironment.BETTER_AUTH_SECRET = testOnlySigningKey;
+});
 
 describe('business user lifecycle with local D1', () => {
 	let binding: D1Database;
@@ -109,8 +119,7 @@ describe('business user lifecycle with local D1', () => {
 			cookies: {
 				get: () => params.pendingOrganizationCookie,
 				delete: (cookieName: string) => deletedCookies.push(cookieName)
-			},
-			platform: { env: platformEnvironment }
+			}
 		} as unknown as Parameters<typeof signupAccountActions.default>[0];
 	}
 
@@ -349,8 +358,7 @@ describe('business user lifecycle with local D1', () => {
 					session: { uid: `${label}-auth`, email: `${label}@example.test`, emailVerified: true },
 					db
 				},
-				url: new URL('https://example.test/signup'),
-				platform: { env: {} }
+				url: new URL('https://example.test/signup')
 			} as unknown as Parameters<typeof signupLoad>[0]);
 
 			expect(result).toMatchObject({ requiresMagicLink: true });
@@ -475,8 +483,7 @@ describe('business user lifecycle with local D1', () => {
 					session: { uid: params.uid, email: params.email, emailVerified: true },
 					db
 				},
-				cookies: { set: (cookieName: string, value: string) => setCookies.set(cookieName, value) },
-				platform: { env: platformEnvironment }
+				cookies: { set: (cookieName: string, value: string) => setCookies.set(cookieName, value) }
 			} as unknown as Parameters<typeof signupOrganizationActions.default>[0]);
 			return { result, setCookies };
 		}
@@ -516,10 +523,11 @@ describe('business user lifecycle with local D1', () => {
 		it('creates the organization and its owner together at the account step', async () => {
 			const slug = nextLabel('account-step');
 			const signup = await createVerifiedSignup(slug);
-			const pendingOrganizationCookie = await createPendingOrganizationCookie(
-				{ uid: signup.authUserId, name: 'Account step organization', slug },
-				platformEnvironment
-			);
+			const pendingOrganizationCookie = await createPendingOrganizationCookie({
+				uid: signup.authUserId,
+				name: 'Account step organization',
+				slug
+			});
 
 			await expect(
 				signupAccountActions.default(
@@ -552,10 +560,11 @@ describe('business user lifecycle with local D1', () => {
 		it('rejects the account step when the slug was taken after the organization step', async () => {
 			const slug = nextLabel('raced-slug');
 			const signup = await createVerifiedSignup(slug);
-			const pendingOrganizationCookie = await createPendingOrganizationCookie(
-				{ uid: signup.authUserId, name: 'Raced organization', slug },
-				platformEnvironment
-			);
+			const pendingOrganizationCookie = await createPendingOrganizationCookie({
+				uid: signup.authUserId,
+				name: 'Raced organization',
+				slug
+			});
 			await db.insert(organization).values({ name: 'First come', slug });
 
 			const result = await signupAccountActions.default(
@@ -577,10 +586,11 @@ describe('business user lifecycle with local D1', () => {
 		it('does not keep the organization when creating the owner fails', async () => {
 			const slug = nextLabel('owner-insert-failure');
 			const signup = await createVerifiedSignup(slug);
-			const pendingOrganizationCookie = await createPendingOrganizationCookie(
-				{ uid: signup.authUserId, name: 'Rolled back organization', slug },
-				platformEnvironment
-			);
+			const pendingOrganizationCookie = await createPendingOrganizationCookie({
+				uid: signup.authUserId,
+				name: 'Rolled back organization',
+				slug
+			});
 			const triggerName = `reject_owner_insert_${sequence}`;
 			await binding
 				.prepare(
@@ -608,10 +618,11 @@ describe('business user lifecycle with local D1', () => {
 		it('returns the registered-email error and keeps no organization when the owner email is taken concurrently', async () => {
 			const slug = nextLabel('concurrent-owner-email');
 			const signup = await createVerifiedSignup(slug);
-			const pendingOrganizationCookie = await createPendingOrganizationCookie(
-				{ uid: signup.authUserId, name: 'Concurrent email organization', slug },
-				platformEnvironment
-			);
+			const pendingOrganizationCookie = await createPendingOrganizationCookie({
+				uid: signup.authUserId,
+				name: 'Concurrent email organization',
+				slug
+			});
 			const racingDb = createDb(
 				bindingWithConcurrentUserInsert(() =>
 					db.insert(user).values({ name: 'Invited', email: signup.email, userType: 'corporate' })
@@ -646,10 +657,11 @@ describe('business user lifecycle with local D1', () => {
 		it('rejects a pending organization cookie issued to another user', async () => {
 			const slug = nextLabel('foreign-cookie');
 			const signup = await createVerifiedSignup(slug);
-			const pendingOrganizationCookie = await createPendingOrganizationCookie(
-				{ uid: 'another-auth-user', name: 'Foreign organization', slug },
-				platformEnvironment
-			);
+			const pendingOrganizationCookie = await createPendingOrganizationCookie({
+				uid: 'another-auth-user',
+				name: 'Foreign organization',
+				slug
+			});
 
 			const result = await signupAccountActions.default(
 				signupAccountEvent({

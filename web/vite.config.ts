@@ -3,6 +3,7 @@ import devtoolsJson from 'vite-plugin-devtools-json';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
+import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import path from 'node:path';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
@@ -11,7 +12,12 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
-		sveltekit(),
+		sveltekit({
+			// デプロイでは WRANGLER_CONFIG=wrangler.production.jsonc を指定してビルドする。
+			adapter: adapter({ config: process.env.WRANGLER_CONFIG }),
+			dynamicCompileOptions: ({ filename }) =>
+				filename.includes('node_modules') ? undefined : { runes: true }
+		}),
 		devtoolsJson(),
 		paraglideVitePlugin({
 			project: './project.inlang',

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import DocArticle from '$lib/components/doc/DocArticle.svelte';
-	import { DOC_PAGES } from '$lib/doc-navigation';
+	import DocArticle from '#lib/components/doc/DocArticle.svelte';
+	import { DOC_PAGES } from '#lib/doc-navigation.js';
 
 	const guides = DOC_PAGES.slice(1);
 </script>

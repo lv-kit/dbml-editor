@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
-import { organization, user } from '$lib/server/db/schema';
+import { organization, user } from '#lib/server/db/schema.js';
 import { and, asc, eq, isNull } from 'drizzle-orm';
-import { listPendingInvitationsForAuthUser } from '$lib/server/services/organization-invitation';
+import { listPendingInvitationsForAuthUser } from '#lib/server/services/organization-invitation.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {

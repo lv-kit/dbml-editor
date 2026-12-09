@@ -1,14 +1,15 @@
-import type { Handle } from '@sveltejs/kit';
-import { getTextDirection } from '$lib/paraglide/runtime';
-import { paraglideMiddleware } from '$lib/paraglide/server';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { getTextDirection } from '#lib/paraglide/runtime.js';
+import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { sequence } from '@sveltejs/kit/hooks';
-import { building } from '$app/environment';
+import { building } from '$app/env';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
-import { createAuth } from '$lib/server/auth';
-import { createDb } from '$lib/server/db';
+import { createAuth } from '#lib/server/auth.js';
+import { createDb } from '#lib/server/db/index.js';
+import { getDatabaseBinding } from '#lib/server/runtime-environment.js';
 
 const handleDatabase: Handle = ({ event, resolve }) => {
-	const binding = event.platform?.env.DB;
+	const binding = getDatabaseBinding();
 	if (!binding) throw new Error('D1 binding is not available');
 
 	event.locals.db = createDb(binding);
@@ -17,7 +18,8 @@ const handleDatabase: Handle = ({ event, resolve }) => {
 
 const handleParaglide: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
-		event.request = request;
+		// SvelteKit 3 は request を readonly と型付けするが、実行時は従来どおり差し替えられる。
+		(event as { request: Request }).request = request;
 
 		return resolve(event, {
 			transformPageChunk: ({ html }) =>

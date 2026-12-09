@@ -2,7 +2,7 @@
 
 ## 環境変数（web/）
 
-正本は `web/.env.example`。認証設定は `$env/dynamic/private` から読み、ローカル Cloudflare D1 は `web/wrangler.jsonc` の `DB` binding から各リクエストで取得する。デプロイ設定は `web/wrangler.production.jsonc.example` を元に作り、D1 ID と Email Service の sender address を実環境に合わせて設定する。
+正本は `web/.env.example`。認証設定は `src/env.ts` で宣言した環境変数（`$app/env/private`）と Worker の変数・secret から読み、ローカル Cloudflare D1 は `web/wrangler.jsonc` の `DB` binding から各リクエストで取得する。デプロイ設定は `web/wrangler.production.jsonc.example` を元に作り、D1 ID と Email Service の sender address を実環境に合わせて設定する。
 
 | 変数                                              | 必須 | 用途                                                                                   | 未設定時の挙動                                                                                                       |
 | ------------------------------------------------- | ---- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -31,7 +31,7 @@ pnpm run dev
 
 `pnpm run db:migrate` は Wrangler のローカル D1 に `web/migrations/` の migration を適用する。ローカルデータは `.wrangler/` に保存される。`web/compose.yaml` はアプリコンテナのみを定義し、D1 は Wrangler がローカルでエミュレートする。
 
-デプロイ用 D1 は別途 Cloudflare で作成し、返された ID を `web/wrangler.production.jsonc` に設定する。このファイルは Git 管理外である。デプロイ時は `wrangler deploy --config wrangler.production.jsonc` を使う。設定例では Worker preview URL を無効にし、本番 D1 をプレビュー実行から共有しない。プレビューを使う場合は専用 D1 を割り当てる。`web/wrangler.jsonc` のゼロ ID はローカル専用で、デプロイには使わない。
+デプロイ用 D1 は別途 Cloudflare で作成し、返された ID を `web/wrangler.production.jsonc` に設定する。このファイルは Git 管理外である。デプロイ時は `WRANGLER_CONFIG=wrangler.production.jsonc pnpm run build` でビルドし（アダプターが `main` と `assets` を含むデプロイ設定を `.svelte-kit/cloudflare/worker/wrangler.json` に生成し、`.wrangler/deploy/config.json` から参照させる）、続けて `wrangler deploy` を使う。設定例では Worker preview URL を無効にし、本番 D1 をプレビュー実行から共有しない。プレビューを使う場合は専用 D1 を割り当てる。`web/wrangler.jsonc` のゼロ ID はローカル専用で、デプロイには使わない。
 
 `web/` を変更したときはコンテナ内検証を行う（`AGENTS.md`）:
 

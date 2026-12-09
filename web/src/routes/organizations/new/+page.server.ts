@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { user } from '$lib/server/db/schema';
+import { user } from '#lib/server/db/schema.js';
 import { and, eq, isNull } from 'drizzle-orm';
-import { createOrganizationForOwner } from '$lib/server/services/organization-creation';
+import { createOrganizationForOwner } from '#lib/server/services/organization-creation.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const AFFILIATED_USER_ERROR = '既に組織に所属しているため、新しい組織を作成できません';

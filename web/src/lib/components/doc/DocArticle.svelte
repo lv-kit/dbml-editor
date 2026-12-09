@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { ArrowLeft, ArrowRight } from '@lucide/svelte';
-	import { adjacentDocPages, findDocPage } from '$lib/doc-navigation';
+	import { adjacentDocPages, findDocPage } from '#lib/doc-navigation.js';
 
 	let { children }: { children: Snippet } = $props();
 

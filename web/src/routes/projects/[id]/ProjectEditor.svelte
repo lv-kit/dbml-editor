@@ -11,23 +11,27 @@
 		HardDriveUpload,
 		X
 	} from '@lucide/svelte';
-	import DbmlCodeEditor from '$lib/components/DbmlCodeEditor.svelte';
-	import DbmlDiagram from '$lib/components/DbmlDiagram.svelte';
-	import EditorStatus from '$lib/components/EditorStatus.svelte';
-	import HelpTooltip from '$lib/components/HelpTooltip.svelte';
-	import SplitPane from '$lib/components/SplitPane.svelte';
-	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
-	import { validateDbml, type ValidationResult } from '$lib/dbml-validator';
+	import DbmlCodeEditor from '#lib/components/DbmlCodeEditor.svelte';
+	import DbmlDiagram from '#lib/components/DbmlDiagram.svelte';
+	import EditorStatus from '#lib/components/EditorStatus.svelte';
+	import HelpTooltip from '#lib/components/HelpTooltip.svelte';
+	import SplitPane from '#lib/components/SplitPane.svelte';
+	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
+	import { validateDbml, type ValidationResult } from '#lib/dbml-validator.js';
 	import {
 		SPLIT_RATIO_STORAGE_KEY,
 		DEFAULT_SPLIT_RATIO,
 		isSaveShortcut,
 		parseStoredSplitRatio,
 		saveShortcutLabel
-	} from '$lib/editor-layout';
-	import { isFileSystemAccessSupported, openDbmlFile, writeToFileHandle } from '$lib/file-system';
-	import { SAVE_FAILED_MESSAGE, interpretSaveResult, type SaveOutcome } from '$lib/project-save';
-	import { Button } from '$lib/components/ui/button';
+	} from '#lib/editor-layout.js';
+	import {
+		isFileSystemAccessSupported,
+		openDbmlFile,
+		writeToFileHandle
+	} from '#lib/file-system.js';
+	import { SAVE_FAILED_MESSAGE, interpretSaveResult, type SaveOutcome } from '#lib/project-save.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageData } from './$types';
 
 	let { project }: { project: PageData['project'] } = $props();

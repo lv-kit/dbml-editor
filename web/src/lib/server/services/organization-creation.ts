@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { organization, user } from '$lib/server/db/schema';
-import type { DbClient } from '$lib/server/db';
+import { organization, user } from '#lib/server/db/schema.js';
+import type { DbClient } from '#lib/server/db/index.js';
 import { isDuplicateOrganizationSlugError } from './unique-constraint-errors';
 
 /**

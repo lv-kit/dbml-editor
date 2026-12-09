@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { authClient } from '$lib/auth-client';
-	import { Alert, AlertDescription } from '$lib/components/ui/alert';
-	import { Button } from '$lib/components/ui/button';
-	import AuthShell from '$lib/components/AuthShell.svelte';
+	import { authClient } from '#lib/auth-client.js';
+	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import AuthShell from '#lib/components/AuthShell.svelte';
 	import { Building2, ChevronRight, User } from '@lucide/svelte';
 	let { data } = $props();
 	let sending = $state(false);

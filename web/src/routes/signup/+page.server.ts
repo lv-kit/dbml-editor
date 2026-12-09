@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { getProviderAvailability } from '../../auth';
-import { user, normalizedUserEmail } from '$lib/server/db/schema';
+import { user, normalizedUserEmail } from '#lib/server/db/schema.js';
 import { eq, and, isNull } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
 
@@ -24,7 +24,7 @@ export const load: PageServerLoad = async (event) => {
 		throw redirect(303, '/projects');
 	}
 	const normalizedEmail = session.email.trim().toLowerCase();
-	const providers = getProviderAvailability(event);
+	const providers = getProviderAvailability();
 	const [registeredEmail] = await event.locals.db
 		.select({ id: user.id })
 		.from(user)

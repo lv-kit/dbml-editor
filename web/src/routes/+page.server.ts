@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { user } from '$lib/server/db/schema';
+import { user } from '#lib/server/db/schema.js';
 import { eq, and, isNull } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
 

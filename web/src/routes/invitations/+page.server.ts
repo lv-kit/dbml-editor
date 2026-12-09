@@ -3,7 +3,7 @@ import {
 	acceptOrganizationInvitation,
 	declineOrganizationInvitation,
 	listPendingInvitationsForAuthUser
-} from '$lib/server/services/organization-invitation';
+} from '#lib/server/services/organization-invitation.js';
 import type { Actions, PageServerLoad } from './$types';
 
 function readInvitationId(data: FormData): number | null {

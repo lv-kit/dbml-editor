@@ -6,7 +6,7 @@
 
 | 領域 | 採用 |
 |---|---|
-| フレームワーク | SvelteKit 2 / Svelte 5（runes 強制: `svelte.config.js` の `dynamicCompileOptions`） |
+| フレームワーク | SvelteKit 3 / Svelte 5（設定は `vite.config.ts` の `sveltekit()`。runes 強制: `dynamicCompileOptions`、`src/lib` は `#lib/*` で import） |
 | 実行環境 | Cloudflare Workers（`@sveltejs/adapter-cloudflare`、`wrangler.jsonc`） |
 | DB | Cloudflare D1（SQLite）+ Drizzle ORM |
 | 認証 | Better Auth（D1 セッション、Google / Microsoft OAuth、magic link） |
@@ -39,7 +39,7 @@
 | サーバ専用 | `src/lib/server/**` | DB クライアント、Better Auth、組織サービス |
 | 純粋ドメイン | `src/lib/*.ts` | `dbml-validator` / `members` / `file-system` / `keyboard` |
 
-- 認可判定と DB アクセスはすべてサーバ側。クライアントコードは `$lib/server/**` を import しない
+- 認可判定と DB アクセスはすべてサーバ側。クライアントコードは `#lib/server/**` を import しない
 - `src/lib/members.ts` はロール判定の純粋関数のみで、サーバ・クライアント双方から参照される（権限の最終判定はサーバのアクション内で行う）
 - 組織サービス（`src/lib/server/services/organization.ts`）は `OrganizationRepository` インタフェースを介してドメインロジックを DB から分離し、ユニットテスト可能にしている
 
@@ -55,7 +55,7 @@
 
 ## 環境変数の参照方法
 
-サーバコードは `$env/dynamic/private` を使う。`src/auth.ts` のみ **Cloudflare Workers の `platform.env` を優先** し、無ければ `$env/dynamic/private` にフォールバックする（`resolveEnv`）。
+認証用の環境変数は `src/env.ts` で宣言し（すべて任意）、サーバコードは `src/lib/server/runtime-environment.ts` の `getRuntimeEnvironment()` から読む。Worker の binding・変数・secret（`cloudflare:workers` の `env`）を、`$app/env/private` の値より優先して返す。D1 binding は `getDatabaseBinding()` で取得する。
 
 ## ビルド・デプロイ
 

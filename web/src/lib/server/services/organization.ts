@@ -1,5 +1,5 @@
 import { eq, and, exists, inArray, isNull, ne, or } from 'drizzle-orm';
-import { canChangeRole, validateMemberRole } from '$lib/members';
+import { canChangeRole, validateMemberRole } from '#lib/members.js';
 import {
 	authUser,
 	organization,
@@ -7,8 +7,8 @@ import {
 	user,
 	project,
 	normalizedUserEmail
-} from '$lib/server/db/schema';
-import type { DbClient } from '$lib/server/db';
+} from '#lib/server/db/schema.js';
+import type { DbClient } from '#lib/server/db/index.js';
 
 export type OrganizationRole = 'owner' | 'admin';
 

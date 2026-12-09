@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$env/dynamic/private', () => ({
-	env: { BETTER_AUTH_SECRET: 'test-secret-that-is-longer-than-thirty-two-characters' }
+vi.mock('./runtime-environment', () => ({
+	getRuntimeEnvironment: () => ({
+		BETTER_AUTH_SECRET: 'test-secret-that-is-longer-than-thirty-two-characters'
+	})
 }));
 
 import { createPendingOrganizationCookie, readPendingOrganizationCookie } from './session';

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import AppLogo from '$lib/components/AppLogo.svelte';
-	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { DOC_PAGES } from '$lib/doc-navigation';
+	import AppLogo from '#lib/components/AppLogo.svelte';
+	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { DOC_PAGES } from '#lib/doc-navigation.js';
 
 	let { children, data }: { children: Snippet; data: { session?: { uid?: string } | null } } =
 		$props();

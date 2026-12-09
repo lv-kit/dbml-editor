@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { ArrowRight, Check } from '@lucide/svelte';
-	import AppLogo from '$lib/components/AppLogo.svelte';
-	import DesktopAppPreview from '$lib/components/landing/DesktopAppPreview.svelte';
+	import AppLogo from '#lib/components/AppLogo.svelte';
+	import DesktopAppPreview from '#lib/components/landing/DesktopAppPreview.svelte';
 	import FeatureIllustration, {
 		type FeatureIllustrationKind
-	} from '$lib/components/landing/FeatureIllustration.svelte';
-	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
-	import { buttonVariants } from '$lib/components/ui/button';
+	} from '#lib/components/landing/FeatureIllustration.svelte';
+	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
+	import { buttonVariants } from '#lib/components/ui/button/index.js';
 
 	const features = [
 		{

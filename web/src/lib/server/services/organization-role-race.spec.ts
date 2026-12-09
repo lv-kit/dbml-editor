@@ -2,9 +2,9 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { eq } from 'drizzle-orm';
-import { applyLocalD1Migrations } from '$lib/server/db/local-d1-migrations';
-import { createDb, type DbClient } from '$lib/server/db';
-import { authUser, organization, user } from '$lib/server/db/schema';
+import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
+import { createDb, type DbClient } from '#lib/server/db/index.js';
+import { authUser, organization, user } from '#lib/server/db/schema.js';
 import { actions as memberActions } from '../../../routes/organizations/[slug]/members/+page.server';
 
 const roleChangeDuringUpdate = vi.hoisted(() => ({
@@ -12,7 +12,7 @@ const roleChangeDuringUpdate = vi.hoisted(() => ({
 }));
 
 // Simulates another request changing the target's role between authorization and the update.
-vi.mock('$lib/server/services/organization', async (importOriginal) => {
+vi.mock('#lib/server/services/organization.js', async (importOriginal) => {
 	const original = await importOriginal<typeof import('./organization')>();
 	return {
 		...original,

@@ -7,7 +7,7 @@
 		SPLIT_RATIO_KEYBOARD_STEP,
 		splitRatioFromPointer,
 		stepSplitRatio
-	} from '$lib/editor-layout';
+	} from '#lib/editor-layout.js';
 
 	interface Props {
 		ratio: number;

@@ -1,4 +1,4 @@
-import { project, user } from '$lib/server/db/schema';
+import { project, user } from '#lib/server/db/schema.js';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';

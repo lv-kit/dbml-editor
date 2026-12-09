@@ -4,7 +4,7 @@
 		canEditMemberRole,
 		canRemoveMember,
 		type MemberRole
-	} from '$lib/members';
+	} from '#lib/members.js';
 
 	const mockOrg = { id: 1, name: 'Acme Corporation', slug: 'acme-corporation' };
 	const mockCurrentUser = {

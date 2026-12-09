@@ -5,7 +5,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { getPlatformProxy } from 'wrangler';
 import { applyLocalD1Migrations } from './db/local-d1-migrations';
 import { and, eq } from 'drizzle-orm';
-import { createDb, type DbClient } from '$lib/server/db';
+import { createDb, type DbClient } from '#lib/server/db/index.js';
 import {
 	authAccount,
 	authEmailLock,
@@ -15,7 +15,7 @@ import {
 	authVerification,
 	organization,
 	user
-} from '$lib/server/db/schema';
+} from '#lib/server/db/schema.js';
 import {
 	claimBusinessUserFromMagicLink,
 	findBusinessUserByAuthId,
@@ -28,6 +28,20 @@ import { actions as signupAccountActions } from '../../routes/signup/account/+pa
 import { load as loginLoad } from '../../routes/login/+page.server';
 import { load as signupLoad } from '../../routes/signup/+page.server';
 import { createAuth } from './auth';
+
+const mocks = vi.hoisted(() => ({ workerEnvironment: {} as Record<string, unknown> }));
+
+vi.mock('#lib/server/runtime-environment.js', () => ({
+	getRuntimeEnvironment: () => mocks.workerEnvironment,
+	getDatabaseBinding: () => mocks.workerEnvironment.DB
+}));
+
+function useWorkerEnvironment(environment: Record<string, unknown>) {
+	for (const key of Object.keys(mocks.workerEnvironment)) delete mocks.workerEnvironment[key];
+	Object.assign(mocks.workerEnvironment, environment);
+}
+
+beforeEach(() => useWorkerEnvironment({}));
 import { hashMagicLinkToken } from './auth-email-lock';
 import { getProviderAvailability } from '../../auth';
 import { updateOrganizationMemberRole } from './services/organization';
@@ -97,28 +111,26 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 		testBinding: D1Database = binding,
 		testDb: DbClient = db
 	) {
-		const event = {
-			platform: {
-				env: {
-					DB: testBinding,
-					EMAIL: {
-						async send(message: { from: string; text: string }) {
-							const url = message.text.match(/https?:\/\/[^\s]+/)?.[0];
-							if (!url) throw new Error('magic link was not included in the mock email');
-							capturedUrls.push(url);
-							capturedSenders.push(message.from);
-							return { messageId: 'mock-message' };
-						}
-					},
-					AUTH_EMAIL_FROM: emailFrom,
-					BETTER_AUTH_URL: 'http://localhost:5173',
-					BETTER_AUTH_SECRET: 'test-only-secret-with-more-than-thirty-two-characters',
-					GOOGLE_CLIENT_ID: 'test-google-client',
-					GOOGLE_CLIENT_SECRET: 'test-google-secret',
-					MICROSOFT_CLIENT_ID: 'test-microsoft-client',
-					MICROSOFT_CLIENT_SECRET: 'test-microsoft-secret'
+		useWorkerEnvironment({
+			DB: testBinding,
+			EMAIL: {
+				async send(message: { from: string; text: string }) {
+					const url = message.text.match(/https?:\/\/[^\s]+/)?.[0];
+					if (!url) throw new Error('magic link was not included in the mock email');
+					capturedUrls.push(url);
+					capturedSenders.push(message.from);
+					return { messageId: 'mock-message' };
 				}
 			},
+			AUTH_EMAIL_FROM: emailFrom,
+			BETTER_AUTH_URL: 'http://localhost:5173',
+			BETTER_AUTH_SECRET: 'test-only-secret-with-more-than-thirty-two-characters',
+			GOOGLE_CLIENT_ID: 'test-google-client',
+			GOOGLE_CLIENT_SECRET: 'test-google-secret',
+			MICROSOFT_CLIENT_ID: 'test-microsoft-client',
+			MICROSOFT_CLIENT_SECRET: 'test-microsoft-secret'
+		});
+		const event = {
 			locals: { db: testDb }
 		};
 		return createAuth(event as never);
@@ -415,18 +427,16 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 	}, 30_000);
 
 	function createAuthWithoutEmailService() {
+		useWorkerEnvironment({
+			DB: binding,
+			BETTER_AUTH_URL: 'http://localhost:5173',
+			BETTER_AUTH_SECRET: 'test-only-secret-with-more-than-thirty-two-characters',
+			GOOGLE_CLIENT_ID: 'test-google-client',
+			GOOGLE_CLIENT_SECRET: 'test-google-secret',
+			MICROSOFT_CLIENT_ID: 'test-microsoft-client',
+			MICROSOFT_CLIENT_SECRET: 'test-microsoft-secret'
+		});
 		const event = {
-			platform: {
-				env: {
-					DB: binding,
-					BETTER_AUTH_URL: 'http://localhost:5173',
-					BETTER_AUTH_SECRET: 'test-only-secret-with-more-than-thirty-two-characters',
-					GOOGLE_CLIENT_ID: 'test-google-client',
-					GOOGLE_CLIENT_SECRET: 'test-google-secret',
-					MICROSOFT_CLIENT_ID: 'test-microsoft-client',
-					MICROSOFT_CLIENT_SECRET: 'test-microsoft-secret'
-				}
-			},
 			locals: { db }
 		};
 		return event;
@@ -559,7 +569,7 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 
 	it('keeps OAuth login available without Email Service but marks new registration unavailable', async () => {
 		const event = createAuthWithoutEmailService();
-		const providers = getProviderAvailability(event as never);
+		const providers = getProviderAvailability();
 		expect(providers.find((provider) => provider.id === 'google')).toMatchObject({
 			ready: true,
 			registrationReady: false

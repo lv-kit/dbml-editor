@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { authUser, organization, user, normalizedUserEmail } from '$lib/server/db/schema';
+import { authUser, organization, user, normalizedUserEmail } from '#lib/server/db/schema.js';
 import { eq, and, isNull } from 'drizzle-orm';
 import {
 	canManageMembers,
@@ -9,13 +9,13 @@ import {
 	validateMemberRole,
 	validateEmail,
 	type MemberRole
-} from '$lib/members';
+} from '#lib/members.js';
 import type { Actions, PageServerLoad } from './$types';
-import { isDuplicateUserEmailError } from '$lib/server/services/unique-constraint-errors';
+import { isDuplicateUserEmailError } from '#lib/server/services/unique-constraint-errors.js';
 import {
 	hasOtherActiveOwner,
 	updateOrganizationMemberRole
-} from '$lib/server/services/organization';
+} from '#lib/server/services/organization.js';
 
 const LAST_OWNER_ERROR = '組織には少なくとも1人のオーナーが必要です';
 const ROLE_CHANGED_ERROR =

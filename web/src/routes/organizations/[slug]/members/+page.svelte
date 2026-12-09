@@ -5,13 +5,13 @@
 		canEditMemberRole,
 		canRemoveMember,
 		type MemberRole
-	} from '$lib/members';
-	import { Button } from '$lib/components/ui/button';
-	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Alert, AlertDescription } from '$lib/components/ui/alert';
+	} from '#lib/members.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import {
 		Table,
 		TableBody,
@@ -19,8 +19,8 @@
 		TableHead,
 		TableHeader,
 		TableRow
-	} from '$lib/components/ui/table';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	} from '#lib/components/ui/table/index.js';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { MailPlus, UserPlus, Users } from '@lucide/svelte';
 
 	let { data, form } = $props();

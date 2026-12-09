@@ -1,4 +1,4 @@
-import type { ActionResult } from '@sveltejs/kit';
+import type { ActionResult } from '$app/forms';
 
 export const SAVE_FAILED_MESSAGE = '保存に失敗しました。時間をおいて再度お試しください。';
 export const SESSION_EXPIRED_MESSAGE =
