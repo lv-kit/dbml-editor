@@ -261,8 +261,14 @@ check $H 2 'cd && git commit -m x'
 check $H 2 "eval cd $REPO_HP && git commit -m x"
 check $H 2 'pushd +1 && git commit -m x'
 check $H 0 "cd \`echo $REPO_HP\` && git status"
+# B4: 移動先が決まらない形(引用符内のバッククォート、ブレース展開、pushd -n)
+check $H 2 "cd \"\`echo $REPO_HP\`\" && git commit -m x"
+check $H 2 "cd ${REPO_HP}{,} && git commit -m x"
+check $H 2 "pushd -n $REPO_HP && git commit -m x"
 cd "$REPO_HP" || exit 1
 git config --unset core.hooksPath
+# 空の引数の cd は、引数なしの cd(\$HOME へ移動)とトークン分割で区別できないので、解決できないものとして止める
+check $H 2 'cd "" && git commit -m x'
 
 # H10: HOME / XDG_CONFIG_HOME の差し替えで、別の設定ファイルを読ませる形
 check $H 2 "HOME=$HP_HOME git commit -m x"
@@ -277,6 +283,17 @@ check $H 2 "echo git commit -m x | HOME=$HP_HOME bash"
 check $H 2 "HOME=$HP_HOME eval git commit -m x"
 check $H 2 "HOME=$HP_HOME timeout 5 bash -c 'git commit'"
 check $H 0 "HOME=$HP_HOME bash -c 'echo hi'"
+# B1: コマンドを伴わない代入は、以降のすべてのコマンドに効く(HOME は常に export されている)
+check $H 2 "HOME=$HP_HOME; git commit -m x"
+check $H 2 "HOME=$HP_HOME && git commit -m x"
+check $H 2 "{ HOME=$HP_HOME; git commit -m x; }"
+check $H 2 $'HOME='"$HP_HOME"$'\ngit commit -m x'
+check $H 2 "if true; then HOME=$HP_HOME; fi; git commit -m x"
+check $H 2 "HOME=$HP_HOME; export HOME; git commit -m x"
+check $H 2 "XDG_CONFIG_HOME=$HP_HOME; export XDG_CONFIG_HOME; git commit -m x"
+check $H 2 "HOME+=/x; git commit -m x"
+check $H 0 "HOME=$HP_HOME; git status"
+check $H 0 "HOME=$HP_HOME npm install; git commit -m x"
 
 cd "$HOOKS_DIR/tests" || exit 1
 rm -rf "$REPO_HP" "$HP_ELSEWHERE" "$HP_EMPTY" "$HP_EXEC" "$HP_HOME" "$HP_OTHER" "$HP_PUSH" "$HP_SAMPLE" "$HP_LINK"
@@ -306,6 +323,17 @@ check $H 2 $'echo \'git commit --no-\\verify\' | bash'
 
 # F8: xargs にコマンドが無くても異常終了しない
 check $H 0 $'echo "$f" | xargs'
+
+# B2 / B3(block-no-verify 側)
+check $H 2 $'printf \'%s\\n\' --no-verify | xargs git commit -m x'
+check $H 2 $'echo LS1uby12ZXJpZnk= | base64 -d | xargs git commit -m x'
+check $H 2 $'echo --NO-VERIFY | tr A-Z a-z | xargs git commit -m x'
+check $H 2 $'echo --no-verify | tee /dev/null | xargs git commit -m x'
+check $H 2 $'echo --no-verify | cat - | xargs git commit -m x'
+check $H 2 $'{ echo --no-verify; } | xargs git commit'
+check $H 0 $'git ls-files | xargs git add'
+check $H 2 $'x=$(true)echo git commit --no-verify'
+check $H 2 $'x=`true`: git commit --no-verify'
 
 check_fail_closed_without_jq $H
 

@@ -36,7 +36,11 @@ _GC_HOME_INHERIT=0
 _gc_join_dir() { # <基準> <追加>
   if [ "$1" = "?" ]; then printf '?'; return 0; fi
   case "$2" in
+    # 空の cd は何もしない
+    '') printf '%s' "$1" ;;
     '$'* | *'$'* | '~'* | -) printf '?' ;;
+    # コマンド置換(引用符の中でも)と、ブレース展開は、移動先が 1 つに決まらない
+    *'`'* | *'{'*'}'*) printf '?' ;;
     # pushd +1 / -1 は、ディレクトリスタックの位置。グロブ(* ? [)は、実際の移動先が 1 つに決まらない
     [+-][0-9]* | *[*?[]*) printf '?' ;;
     /*) printf '%s' "$2" ;;
@@ -62,7 +66,7 @@ _gc_is_hookspath() {
 # 文字列をトークン化し、コマンド区切りごとの GIT_CALL_SEP 区切り文字列を _GC_SEGMENTS に入れる
 _gc_tokenize() {
   local s="$1" n=${#1} i=0 c next tok="" intok=0 redirect=0 hd_wait=0 hs_wait=0 heredocs="" hd_index="" rest body op j
-  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 opaque_soft=0 paren_kinds="" paren_kind soft_ok=0 tok_head bt_open=0 seg_word
+  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 opaque_soft=0 paren_kinds="" paren_kind soft_ok=0 tok_head bt_open=0 bt_assign=0 seg_word
   local -a seg=()
   _GC_SEGMENTS=()
   _GC_STDIN=()
@@ -216,6 +220,16 @@ _gc_tokenize() {
             done
           fi
         fi
+        # バッククォートの置換も、直前までが代入だけなら、閉じの直後に語が続く形を止める
+        if [ "$c" = '`' ] && [ "$bt_open" -eq 0 ]; then
+          bt_assign=0
+          if [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+            bt_assign=1
+            for seg_word in ${seg[@]+"${seg[@]}"}; do
+              if ! [[ "$seg_word" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then bt_assign=0; break; fi
+            done
+          fi
+        fi
         _gc_flush_seg
         # 単独の | は次のコマンドへ出力を渡す(|| は含まない)
         if [ "$c" = "|" ]; then
@@ -242,10 +256,32 @@ _gc_tokenize() {
           paren_kind=""
           if [ -n "$paren_kinds" ]; then paren_kind=${paren_kinds: -1}; paren_kinds=${paren_kinds%?}; fi
           pipe_opaque=1
-          if [ "$paren_kind" = "s" ]; then opaque_soft=1; else opaque_soft=0; fi
+          if [ "$paren_kind" = "s" ]; then
+            opaque_soft=1
+            # 代入の前置の置換の直後に空白なしで語が続く形(x=$(true)echo git push ...)は、その語が代入の値の続きで、
+            # 本当のコマンドは次の語になる。トークナイザの読みと食い違うので止める
+            case "$next" in
+              '' | ' ' | $'\t' | $'\n' | ';' | '|' | '&' | ')' | '<' | '>') ;;
+              *) GIT_PARSE_ABORT=1 ;;
+            esac
+          else
+            opaque_soft=0
+          fi
         elif [ "$c" = '`' ]; then
           # バッククォートの置換。閉じの後ろから単独の | までは、前段の中身を再現できない
-          if [ "$bt_open" -eq 1 ]; then pipe_opaque=1; bt_open=0; else bt_open=1; pipe_opaque=0; fi
+          if [ "$bt_open" -eq 1 ]; then
+            pipe_opaque=1
+            bt_open=0
+            if [ "$bt_assign" -eq 1 ]; then
+              case "$next" in
+                '' | ' ' | $'\t' | $'\n' | ';' | '|' | '&' | ')' | '<' | '>') ;;
+                *) GIT_PARSE_ABORT=1 ;;
+              esac
+            fi
+          else
+            bt_open=1
+            pipe_opaque=0
+          fi
           opaque_soft=0
         else
           # 次のコマンドへ進む区切り(; &)では、opaque を解除する
@@ -315,7 +351,7 @@ _gc_note_assignment() { # <VAR=value>
     # 設定ファイルの差し替え(中身に hooksPath を書ける)。/dev/null での無効化は hooksPath を設定しないので許可する
     GIT_CONFIG_GLOBAL=* | GIT_CONFIG_SYSTEM=*) if [ -n "${1#*=}" ] && [ "${1#*=}" != "/dev/null" ]; then GIT_HOOKS_OVERRIDE=1; fi ;;
     # HOME / XDG_CONFIG_HOME の差し替え(別の設定ファイルを読ませる)。その git 呼び出しだけに効くので、_gc_collect のローカル変数に印を付ける
-    HOME=* | XDG_CONFIG_HOME=*) seg_override=1 ;;
+    HOME=* | HOME+=* | XDG_CONFIG_HOME=* | XDG_CONFIG_HOME+=*) seg_override=1 ;;
     GIT_DIR=* | GIT_WORK_TREE=*) GIT_DIR_OVERRIDE=1 ;;
   esac
 }
@@ -343,7 +379,7 @@ _gc_command_start() {
   xargs_replace=0
   while [ "$k" -lt "$nt" ]; do
     t=${toks[k]}
-    if [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then _gc_note_assignment "$t"; k=$((k + 1)); continue; fi
+    if [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*[+]?= ]]; then _gc_note_assignment "$t"; k=$((k + 1)); continue; fi
     # /usr/bin/env や ENV(大文字小文字を区別しないファイルシステム)も、env として扱う
     _gc_lower "${t##*/}"
     tw=$_GC_LOWER
@@ -399,7 +435,7 @@ _gc_skip_wrapper_options() { # <ラッパー名>
   local i ch flags
   while [ "$k" -lt "$nt" ]; do
     t=${toks[k]}
-    if [ "$wrapper" = env ] && [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then _gc_note_assignment "$t"; k=$((k + 1)); continue; fi
+    if [ "$wrapper" = env ] && [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]*[+]?= ]]; then _gc_note_assignment "$t"; k=$((k + 1)); continue; fi
     case "$t" in
       --) k=$((k + 1)); break ;;
       --replace=*) xargs_ph=${t#*=}; xargs_replace=1; k=$((k + 1)) ;;
@@ -486,7 +522,8 @@ _gc_pipe_source_text() { # <セグメント番号> (呼び出し元の segs / st
       if printf -v out '%b' "$text" 2>/dev/null; then text=$out; fi
       ;;
     cat)
-      if [ "$nt" -ne 1 ]; then GIT_PARSE_ABORT=1; return 0; fi
+      # 引数なし(または - / -u だけ)の cat は、入力をそのまま後段へ流す
+      if [ "$nt" -ne 1 ] && ! { [ "$nt" -eq 2 ] && { [ "${toks[1]}" = "-" ] || [ "${toks[1]}" = "-u" ]; }; }; then GIT_PARSE_ABORT=1; return 0; fi
       # cat は入力をそのまま後段へ流す。heredoc / here-string の変数展開は、シェルが展開した結果を再現できない
       if _gc_has_expansion "${stdins[idx]//$'\x1d'/\$}"; then GIT_PARSE_ABORT=1; _GC_PIPE_EXPANSION=1; return 0; fi
       _GC_PIPE_CONTINUE=1
@@ -578,7 +615,7 @@ _gc_collect() {
   for item in ${_GC_PIPED[@]+"${_GC_PIPED[@]}"}; do pipeds+=("$item"); done
 
   local seg t base inner j a sub gdir stdin_text cur_no piped_idx shell_reads_stdin
-  local xargs_seen=0 xargs_target=0 xargs_ph="{}" xargs_replace=0 xargs_before xargs_content xargs_content_raw xargs_idx xargs_risky xargs_base m script_lc seg_override=0
+  local cd_unknown=0 xargs_unknown_risky=0 xargs_seen=0 xargs_target=0 xargs_ph="{}" xargs_replace=0 xargs_before xargs_content xargs_content_raw xargs_idx xargs_risky xargs_base m script_lc seg_override=0
   local inherit_base=$_GC_HOME_INHERIT
   local -a toks rec
   for seg in ${segs[@]+"${segs[@]}"}; do
@@ -604,6 +641,8 @@ _gc_collect() {
     _gc_command_start
     # HOME= / XDG_CONFIG_HOME= の前置があれば、このセグメントが実行する子シェル・eval の中の git にも効かせる
     if [ "$seg_override" -eq 1 ]; then _GC_HOME_INHERIT=1; fi
+    # コマンドを伴わない代入(HOME=/x;)は、HOME が常に export されているので、以降のすべてのコマンドに効く
+    if [ "$k" -ge "$nt" ] && [ "$seg_override" -eq 1 ]; then GIT_HOOKS_OVERRIDE=1; fi
 
     # xargs が前段(単純な echo / 引数なしの cat。cat は透過なのでさらに前段へ)や here-string / heredoc の内容を、
     # 引数にして実行するコマンドを組み立てて検査する(-I / -i / --replace は 1 行 = 1 回)。
@@ -614,11 +653,27 @@ _gc_collect() {
       xargs_content=""
       xargs_content_raw=""
       xargs_risky=0
-      _gc_lower "${toks[xargs_target]-}"
+      xargs_unknown_risky=0
+      # 実際に実行されるコマンド(ラッパーを飛ばした後。env -S などで残らなければ xargs の直後の語)
+      if [ "$k" -lt "$nt" ]; then _gc_lower "${toks[k]}"; else _gc_lower "${toks[xargs_target]-}"; fi
       _gc_lower "${_GC_LOWER##*/}"
       xargs_base=$_GC_LOWER
       case "$xargs_base" in
-        git | bash | sh | zsh | dash | ksh | csh | tcsh | fish | mksh | ash | ksh93 | hush | rbash | rksh | busybox | env | sudo | doas | eval | exec | command | builtin | nohup | setsid | stdbuf | ionice | nice | timeout | time | xargs) xargs_risky=1 ;;
+        git | bash | sh | zsh | dash | ksh | csh | tcsh | fish | mksh | ash | ksh93 | hush | rbash | rksh | busybox | env | sudo | doas | eval | exec | command | builtin | nohup | setsid | stdbuf | ionice | nice | timeout | time | xargs)
+          xargs_risky=1
+          xargs_unknown_risky=1
+          # git でも、hook を持たないサブコマンド(add / checkout / branch / status など)は、前段を再現できなくても止めない
+          if [ "$xargs_base" = git ] && [ "$k" -lt "$nt" ]; then
+            m=$((k + 1))
+            while [ "$m" -lt "$nt" ]; do
+              case "${toks[m]}" in
+                -C | -c | --git-dir | --work-tree | --namespace | --super-prefix | --attr-source | --config-env) m=$((m + 2)) ;;
+                -*) m=$((m + 1)) ;;
+                *) break ;;
+              esac
+            done
+            if [[ "${toks[m]-}" == *"$xargs_ph"* ]] || _gc_is_hooked_subcommand "${toks[m]-}"; then :; else xargs_unknown_risky=0; fi
+          fi ;;
       esac
       if [ "${pipeds[cur_no]-0}" != 0 ] && [ "$cur_no" -gt 0 ]; then
         xargs_idx=$cur_no
@@ -626,14 +681,18 @@ _gc_collect() {
           if [ "${pipeds[xargs_idx]}" = 2 ]; then
             # 前段が ( ... ) や置換で終わるコマンド: 再現できない
             xargs_content=""; xargs_content_raw=""
-            if [ "$xargs_risky" -eq 1 ]; then GIT_PARSE_ABORT=1; fi
+            if [ "$xargs_unknown_risky" -eq 1 ]; then GIT_PARSE_ABORT=1; fi
             break
           fi
           xargs_idx=$((xargs_idx - 1))
           _gc_pipe_source_text "$xargs_idx"
           if [ "$GIT_PARSE_ABORT" -ne "$xargs_before" ]; then
             xargs_content=""; xargs_content_raw=""
-            if [ "$_GC_PIPE_EXPANSION" -eq 1 ] && [ "$xargs_risky" -eq 1 ]; then :; else GIT_PARSE_ABORT=$xargs_before; fi
+            # 展開があって再現できない前段は、実行を左右するコマンドなら止める。それ以外の再現できない前段は、
+            # hook 対象のサブコマンドの git・シェルなど(xargs_unknown_risky)のときだけ止める(ls | xargs rm は止めない)
+            if [ "$_GC_PIPE_EXPANSION" -eq 1 ] && [ "$xargs_risky" -eq 1 ]; then :
+            elif [ "$xargs_unknown_risky" -eq 1 ]; then :
+            else GIT_PARSE_ABORT=$xargs_before; fi
             break
           fi
           xargs_content="$xargs_content"$'\n'"$_GC_PIPE_TEXT"
@@ -661,17 +720,21 @@ _gc_collect() {
     case "$base" in
       cd | pushd | popd)
         j=$((k + 1))
+        cd_unknown=0
         if [ "$base" = popd ]; then cwd="?"; fi
         while [ "$j" -lt "$nt" ]; do
           a=${toks[j]}
           case "$a" in
             -P | -L | -e | -@ | --) j=$((j + 1)) ;;
+            # pushd -n はディレクトリを移動せずスタックだけを変える。実際の作業ディレクトリは変わらないが、追わない
+            -n) cd_unknown=1; j=$((j + 1)) ;;
             *) break ;;
           esac
         done
         if [ "$j" -lt "$nt" ]; then
           # 変数・~・- を含む移動先は解決できない("?")。pushd / popd も、戻り先を追わないので同様
           cwd=$(_gc_join_dir "$cwd" "${toks[j]}")
+          if [ "$cd_unknown" -eq 1 ]; then cwd="?"; fi
         else
           # 引数なしの cd は $HOME、引数なしの pushd はスタックの入れ替え
           cwd="?"

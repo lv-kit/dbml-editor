@@ -361,6 +361,27 @@ check $H 0 $'echo "$f" | xargs'
 check $H 0 $'echo "$f" | xargs -n1'
 check $H 0 $'xargs <<< "$X"'
 
+# B2: xargs の対象が git のとき、前段を再現できなければ止める(hook 対象でないサブコマンドは止めない)
+check $H 2 $'printf \'%s\\n\' -f origin main | xargs git push'
+check $H 2 $'echo LWYgb3JpZ2luIG1haW4= | base64 -d | xargs git push'
+check $H 2 $'echo -F ORIGIN MAIN | tr A-Z a-z | xargs git push'
+check $H 2 $'echo -f origin main | tee /dev/null | xargs git push'
+check $H 2 $'echo -f origin main | cat - | xargs git push'
+check $H 2 $'{ echo -f origin main; } | xargs git push'
+check $H 0 $'git ls-files | xargs git add'
+check $H 0 $'git diff --name-only | xargs git checkout --'
+check $H 0 $'ls | xargs rm'
+check $H 0 $'git branch --merged | xargs git branch -d'
+
+# B3: 代入の前置の置換の直後に空白なしで語が続く形は、その語が代入の値の続きで、本当のコマンドは次の語
+check $H 2 $'x=$(true)echo git push -f origin main'
+check $H 2 $'x=`true`echo git push -f origin main'
+check $H 2 $'x=$(true)true git push -f origin main'
+check $H 2 $'x=a$(true)b echo git push -f origin main'
+check $H 0 $'cd $(git rev-parse --show-toplevel)/web && git status'
+check $H 0 $'echo $(date)/file'
+check $H 0 $'x=$(date) echo hi'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'
