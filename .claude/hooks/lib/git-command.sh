@@ -283,10 +283,17 @@ _gc_tokenize() {
           # $( ... ) と <( ... ) は置換なので、代入の前置(x=$(date) cmd | ...)などを誤って止めない
           paren_kind=""
           pa=0
-          if [ -n "$paren_kinds" ]; then paren_kind=${paren_kinds: -1}; paren_kinds=${paren_kinds%?}
-          else
-            # 対のない ) は、case パターンか、case を含む置換の閉じ。置換の閉じかもしれない位置として記録し、直後の # で判定する
-            sub_close=$i
+          if [ -n "$paren_kinds" ]; then paren_kind=${paren_kinds: -1}; paren_kinds=${paren_kinds%?}; fi
+          if [ -z "$paren_kind" ] || [ "$paren_kind" = p ]; then
+            # 対のない ) や、サブシェルの ) は、case パターンか、case を含む置換の閉じかもしれない。閉じかもしれない位置として記録し、直後の # で判定する
+            if [ -z "$paren_kind" ]; then sub_close=$i; fi
+            # case を含む入力で、直後に区切りでない文字が続く(esac)echo git ... のように、閉じの後ろの語が代入の値の続きになる)形は、前置の判定ができないので止める
+            case "$next" in
+              '' | ' ' | $'\t' | $'\n' | ';' | '|' | '&' | ')' | '<' | '>') ;;
+              *)
+                s_nc=${s//$'\\\n'/}
+                if [[ "$s_nc" =~ (^|[^A-Za-z0-9_])case[^A-Za-z0-9_] ]]; then GIT_PARSE_ABORT=1; fi ;;
+            esac
           fi
           if [ -n "$paren_asg" ]; then pa=${paren_asg: -1}; paren_asg=${paren_asg%?}; fi
           # $( ... ) / <( ... ) を閉じた直後の # は、語の途中なのでコメントではない

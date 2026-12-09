@@ -422,6 +422,17 @@ check $H 2 $'x=$(ca\\\nse a in a)# it\'s\ngit commit -n -m x;; esac)'
 check $H 2 $'x=$(ca\\\nse a in a) echo;; esac)#c git commit -n -m x'
 check $H 2 $'x=$(case a in a) echo;; esac)#c git commit -n -m x'
 
+# 第10周: 置換の中の case パターンの直後に語が続く形
+check $H 2 $'x=$(case a in a) :;; esac)echo git commit -n -m x'
+check $H 2 $'x=$(case a in a) :;; esac)\'\' git commit -n'
+check $H 2 $'x=$(case a in a) :;; esac)y git commit -n'
+check $H 2 $'env x=$(case a in a) :;; esac)echo git commit -n'
+check $H 2 $'(x=$(case a in a) :;; esac)echo git commit -n)'
+check $H 2 $'x=$(case a in a) :;; esac)\\\necho git commit -n'
+check $H 2 $'x=<(case a in a) :;; esac)echo git commit -n'
+check $H 0 $'case a in a) echo;; esac # note'
+check $H 0 $'x=$(case a in a) echo y;; esac); git status'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

@@ -431,6 +431,9 @@ check $H 2 $'# it\'s\ngit push -f origin main'
 check $H 2 $'x=$(case a in a)# it\'s\ngit push -f origin main;; esac)'
 check $H 2 $'x=$(true)\\\n#c git push -f origin main'
 
+# 第10周
+check $H 2 $'x=$(case a in a) :;; esac)echo git push -f origin main'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'
