@@ -142,6 +142,29 @@ check $H 2 $'X=\'git commit -n -m x\'; echo "$X" | bash'
 check $H 2 $'echo \'git commit --no-verify -m x\' | bash -c \'$(head -1)\''
 check $H 2 $'echo \'commit --no-verify -m x\' | xargs git'
 check $H 2 $'echo \'git commit -n -m x\' | tcsh'
+check $H 2 $'echo \'git commit -n -m x\' | busybox hush'
+check $H 2 $'echo -e \'commit\\t--no-verify\' | xargs git'
+check $H 2 $'echo "\'--no-verify\'" | xargs git commit -m x'
+check $H 2 $'echo --no-verify | xargs git commit -m x'
+check $H 2 $'echo commit | xargs -I{} git {} --no-verify'
+check $H 2 $'echo commit | xargs -I% git % --no-verify'
+check $H 2 $'echo commit | xargs -I{} git {} -n'
+check $H 2 $'echo --no-verify | xargs -I{} git commit -m x {}'
+# -m の値(コミットメッセージ)が --no-verify という文字列になるだけで、検証のスキップではない
+check $H 0 $'echo --no-verify | xargs -I{} git commit -m {} x'
+check $H 2 $'xargs git commit -m x <<< \'--no-verify\''
+check $H 2 $'echo --no-verify | /usr/bin/xargs git commit -m x'
+check $H 2 $'echo --no-verify | XARGS git commit -m x'
+check $H 2 'echo x | xargs -i git commit --no-verify -m {}'
+check $H 2 'echo x | xargs --replace git commit --no-verify -m {}'
+check $H 2 'echo x | xargs -l git commit --no-verify'
+check $H 2 $'x=--no-verify; cat <<EOF | bash\ngit commit -m x $x\nEOF'
+check $H 2 $'echo \x1d; git commit --no-verify -m x'
+check $H 2 $'printf \'git commit -m x --no-verify\\n\' $(echo) | bash'
+check $H 2 $'cat payload.sh <(echo) | bash'
+check $H 2 '/usr/bin/env git commit --no-verify -m x'
+check $H 2 'ENV git commit -n -m x'
+check $H 0 'GIT_CONFIG_GLOBAL= git commit -m x'
 check $H 2 $'echo \'git commit -n -m x\' | BASH'
 check $H 2 'GIT commit -n -m x'
 check $H 0 $'x=$(date) echo hi | bash'
@@ -187,8 +210,55 @@ check $H 2 'GIT_CONFIG_GLOBAL=/tmp/evil-gitconfig git commit -m x'
 check $H 2 'GIT_CONFIG_SYSTEM=/tmp/evil-gitconfig git commit -m x'
 check $H 0 'GIT_CONFIG_GLOBAL=/dev/null git commit -m x'
 check $H 0 'GIT_CONFIG_SYSTEM=/dev/null git commit -m x'
+# H8: hook ディレクトリは、サブコマンドに対応する hook(commit は pre-commit など、push は pre-push)が実行可能であること
+HP_OTHER=$(mktemp -d)
+HP_PUSH=$(mktemp -d)
+HP_SAMPLE=$(mktemp -d)
+HP_LINK=$(mktemp -d)
+printf '#!/bin/sh\nexit 0\n' >"$HP_OTHER/foo"
+chmod +x "$HP_OTHER/foo"
+printf '#!/bin/sh\nexit 0\n' >"$HP_PUSH/pre-push"
+chmod +x "$HP_PUSH/pre-push"
+printf '#!/bin/sh\nexit 0\n' >"$HP_SAMPLE/pre-commit.sample"
+chmod +x "$HP_SAMPLE/pre-commit.sample"
+ln -s "$HP_EXEC" "$HP_LINK/dir-link"
+ln -s /bin/true "$HP_LINK/pre-commit"
+git config core.hooksPath "$HP_OTHER"
+check $H 2 'git commit -m x'
+git config core.hooksPath /usr/bin
+check $H 2 'git commit -m x'
+git config core.hooksPath "$HP_SAMPLE"
+check $H 2 'git commit -m x'
+git config core.hooksPath "$HP_PUSH"
+check $H 2 'git commit -m x'
+check $H 0 'git push origin x'
+git config core.hooksPath "$HP_LINK/dir-link"
+check $H 0 'git commit -m x'
+git config core.hooksPath "$HP_LINK"
+check $H 0 'git commit -m x'
+git config --unset core.hooksPath
+
+# H9: 対象リポジトリを特定できない形は、検証 hook を確認できないので止める(hook 対象のサブコマンドだけ)
+git config core.hooksPath /dev/null
+cd "$HP_ELSEWHERE" || exit 1
+check $H 2 "git --git-dir=$REPO_HP/.git --work-tree=$REPO_HP commit -m x"
+check $H 2 "GIT_DIR=$REPO_HP/.git git commit -m x"
+check $H 2 "pushd $REPO_HP && git commit -m x"
+check $H 2 "D=$REPO_HP; cd \$D && git commit -m x"
+check $H 2 "D=$REPO_HP; git -C \"\$D\" commit -m x"
+check $H 0 "D=$REPO_HP; git -C \"\$D\" status"
+check $H 0 "pushd $REPO_HP && git status"
+cd "$REPO_HP" || exit 1
+git config --unset core.hooksPath
+
+# H10: HOME / XDG_CONFIG_HOME の差し替えで、別の設定ファイルを読ませる形
+check $H 2 "HOME=$HP_HOME git commit -m x"
+check $H 2 "XDG_CONFIG_HOME=$HP_HOME git commit -m x"
+check $H 2 "env HOME=$HP_HOME git commit -m x"
+check $H 0 "HOME=$HP_HOME git status"
+
 cd "$HOOKS_DIR/tests" || exit 1
-rm -rf "$REPO_HP" "$HP_ELSEWHERE" "$HP_EMPTY" "$HP_EXEC" "$HP_HOME"
+rm -rf "$REPO_HP" "$HP_ELSEWHERE" "$HP_EMPTY" "$HP_EXEC" "$HP_HOME" "$HP_OTHER" "$HP_PUSH" "$HP_SAMPLE" "$HP_LINK"
 
 check_fail_closed_without_jq $H
 

@@ -56,11 +56,23 @@ short_cluster_has_n() { # <引数> : 0=含む / 1=含まない / 2=末尾が値�
   return 1
 }
 
+# サブコマンドが実行する検証 hook の名前(core.hooksPath のディレクトリに、このどれかが実行可能であれば有効とみなす)
+verification_hooks_for() { # <サブコマンド>
+  case "$1" in
+    commit | cherry-pick | revert) echo "pre-commit commit-msg prepare-commit-msg" ;;
+    merge | pull) echo "pre-merge-commit pre-commit commit-msg prepare-commit-msg" ;;
+    push) echo "pre-push" ;;
+    rebase) echo "pre-rebase pre-commit commit-msg" ;;
+    am) echo "applypatch-msg pre-applypatch pre-commit commit-msg" ;;
+  esac
+}
+
 # 設定ファイル(リポジトリ・グローバル・システム)に永続化された core.hooksPath が、検証 hook を実質無効にしているか。
-# 設定されていて、そのパスがディレクトリでない(/dev/null や存在しないパス)か、実行可能なファイルを 1 つも含まないとき真
-# (husky の .husky/_ のように、実行可能な hook を置いたディレクトリへ向けるのは許可する)。
-hooks_disabled_by_config() { # <作業ディレクトリ>
-  local dir="$1" hooks_path top resolved found
+# 設定されていて、そのパスがディレクトリでない(/dev/null や存在しないパス)か、サブコマンドの検証 hook
+# (commit なら pre-commit / commit-msg、push なら pre-push など)が実行可能でないとき真
+# (husky の .husky/_ のように、実行可能な hook を置いたディレクトリへ向けるのは許可する。シンボリックリンクは辿る)。
+hooks_disabled_by_config() { # <作業ディレクトリ> <サブコマンド>
+  local dir="$1" sub="$2" hooks_path top resolved name
   hooks_path=$(git -C "$dir" config --get core.hooksPath 2>/dev/null) || return 1
   [ -n "$hooks_path" ] || return 1
   top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || top=$dir
@@ -70,8 +82,9 @@ hooks_disabled_by_config() { # <作業ディレクトリ>
     *) resolved="$top/$hooks_path" ;;
   esac
   [ -d "$resolved" ] || return 0
-  found=$(find "$resolved" -maxdepth 1 -type f -perm -u+x 2>/dev/null | head -n 1 || true)
-  [ -n "$found" ] && return 1
+  for name in $(verification_hooks_for "$sub"); do
+    if [ -x "$resolved/$name" ] && [ -f "$resolved/$name" ]; then return 1; fi
+  done
   return 0
 }
 
@@ -89,7 +102,9 @@ for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
   is_hooked_subcommand "$sub" || continue
 
   if [ "$GIT_HOOKS_OVERRIDE" -eq 1 ]; then block "git -c core.hooksPath による hook の無効化"; fi
-  if hooks_disabled_by_config "${GIT_FIELDS[0]}"; then block "core.hooksPath が検証 hook を無効にしている設定"; fi
+  # 対象リポジトリを特定できない(--git-dir、GIT_DIR=、pushd、変数・~ を含む -C / cd)と、永続化された設定を確認できない
+  if [ "${GIT_FIELDS[0]}" = "?" ]; then block "対象リポジトリを特定できない git 呼び出し(--git-dir / GIT_DIR= / pushd / 変数を含む -C・cd)"; fi
+  if hooks_disabled_by_config "${GIT_FIELDS[0]}" "$sub"; then block "core.hooksPath が検証 hook を無効にしている設定"; fi
 
   nfields=${#GIT_FIELDS[@]}
   idx=2

@@ -282,6 +282,64 @@ check $H 2 $'bash <<<\'\'; git push -f origin main'
 check $H 2 $'$\'\' | bash; git push -f origin main'
 check $H 2 $'\'\' | bash; git push -f origin main'
 
+# H1: パーサの内部記号(0x1d / 0x1e / 0x1f)を含む入力は検査できないので止める
+check $H 2 $'echo \x1d\'\\\' ; git push -f origin main ; echo \'z\''
+check $H 2 $'echo a\x1e# ; git push -f origin main'
+check $H 2 $'echo a\x1f; git push -f origin main'
+
+# H2: $( ... ) / <( ... ) / >( ... ) で終わるコマンドの後のパイプは、前段を置換の内側と取り違えない
+check $H 2 $'printf \'git push -f origin main\\n\' $(echo) | bash'
+check $H 2 $'cat payload.sh $(echo) | bash'
+check $H 2 $'cat payload.sh <(echo) | bash'
+check $H 2 $'printf x >(echo) | bash'
+check $H 2 $'cat payload.sh $(echo) 2>&1 | bash'
+check $H 0 $'x=$(date) echo hi | bash'
+
+# H3: 前段が cat のとき、heredoc / here-string の変数展開も止める
+check $H 2 $'x=a; cat <<EOF | bash\ngit push -f origin main $x\nEOF'
+check $H 2 $'x=a; cat <<< "git push -f origin main $x" | bash'
+check $H 2 $'x=a; cat <<EOF | xargs git push -f origin\n$x\nEOF'
+check $H 0 $'echo "$f" | xargs rm'
+check $H 0 $'cat <<EOF | xargs rm\n$f\nEOF'
+
+# H4: xargs -I は 1 行 = 1 回の実行で、置換値の前後の空白は取り除かれる
+check $H 2 $'echo main | xargs -I {} git push -f origin {}'
+check $H 2 $'echo main | xargs -I{} git push -f origin {}'
+check $H 2 $'echo -e \'feat\\nmain\' | xargs -I{} git push -f origin {}'
+check $H 2 $'echo main | xargs -I% git push -f origin %'
+check $H 2 $'echo main | xargs -i git push -f origin {}'
+check $H 2 $'echo main | xargs --replace git push -f origin {}'
+check $H 0 $'echo feature | xargs -I{} git push -f origin {}'
+
+# H5: xargs の語分割は空白・タブ・改行、引用符は取り除く
+check $H 2 $'echo -e \'push\\t-f\\torigin\\tmain\' | xargs git'
+check $H 2 $'echo "\'main\'" | xargs git push -f origin'
+check $H 2 $'echo \'"main"\' | xargs git push -f origin'
+check $H 0 $'echo \'a; git push -f origin main\' | xargs echo'
+
+# H6: here-string / heredoc を直接受ける xargs、パス付き・大文字、-i / -l / --replace の省略可能な値
+check $H 2 $'xargs git push -f origin <<< main'
+check $H 2 $'xargs git push -f origin <<EOF\nmain\nEOF'
+check $H 2 $'echo main | /usr/bin/xargs git push -f origin'
+check $H 2 $'echo main | XARGS git push -f origin'
+check $H 2 $'echo main | busybox xargs git push -f origin'
+check $H 2 'echo x | xargs -i git push -f origin main'
+check $H 2 'echo x | xargs --replace git push -f origin main'
+check $H 2 'echo x | xargs -l git push -f origin main'
+check $H 2 'echo x | /usr/bin/xargs git push -f origin main'
+
+# H7: busybox hush
+check $H 2 $'echo git push -f origin main | busybox hush'
+check $H 2 $'echo git push -f origin main | busybox hush -s'
+check $H 2 $'echo git push -f origin main | hush'
+
+# パス付き・大文字のラッパー
+check $H 2 '/usr/bin/env git push -f origin main'
+check $H 2 'ENV git push -f origin main'
+check $H 2 '/usr/bin/sudo git push -f origin main'
+check $H 2 'SUDO -u root git push -f origin main'
+check $H 0 '/usr/bin/env git status'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'
