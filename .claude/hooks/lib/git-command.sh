@@ -66,7 +66,7 @@ _gc_is_hookspath() {
 # 文字列をトークン化し、コマンド区切りごとの GIT_CALL_SEP 区切り文字列を _GC_SEGMENTS に入れる
 _gc_tokenize() {
   local s="$1" n=${#1} i=0 c next tok="" intok=0 redirect=0 hd_wait=0 hs_wait=0 heredocs="" hd_index="" rest body op j
-  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 opaque_soft=0 paren_kinds="" paren_kind soft_ok=0 tok_head bt_open=0 bt_assign=0 seg_word glue_pending=0 asg_now=0 paren_asg="" pa
+  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 opaque_soft=0 paren_kinds="" paren_kind soft_ok=0 tok_head bt_open=0 bt_assign=0 seg_word glue_pending=0 asg_now=0 paren_asg="" pa prefix_ok=1
   local -a seg=()
   _GC_SEGMENTS=()
   _GC_STDIN=()
@@ -89,6 +89,11 @@ _gc_tokenize() {
         tok=${tok//$GIT_CALL_SEP/}
         # 代入の値の中の置換の直後に続いた語(x=$(date).json)は代入の値の続きなので、コマンドに見えないよう代入の形にする
         if [ "$glue_pending" -eq 1 ]; then tok="_g=$tok"; glue_pending=0; fi
+        # 単純コマンドの中に、代入・ラッパー以外の語(引数やコマンド名)が現れたら、以降の代入風の語は前置ではない
+        case "$tok" in
+          env | sudo | doas | nice | nohup | command | exec | time | builtin | -* | _g=*) ;;
+          *) if ! [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?[+]?= ]]; then prefix_ok=0; fi ;;
+        esac
         seg+=("$tok")
         # 置換の後ろに語が続く(x=$(date) echo hi | ...)なら、パイプ前段はその語のコマンドなので再現できる
         if [ "$opaque_soft" -eq 1 ]; then pipe_opaque=0; opaque_soft=0; fi
@@ -159,7 +164,7 @@ _gc_tokenize() {
         i=$((i + 1))
         ;;
       '#')
-        if [ "$intok" -eq 0 ]; then
+        if [ "$intok" -eq 0 ] && [ "$i" -gt 0 ] && [[ "${s:i-1:1}" != [\)\`] ]]; then
           rest=${s:i}
           body=${rest%%$'\n'*}
           i=$((i + ${#body}))
@@ -197,6 +202,7 @@ _gc_tokenize() {
         ;;
       $'\n')
         _gc_flush_seg
+        prefix_ok=1
         pipe_opaque=0
         i=$((i + 1))
         while [ -n "$heredocs" ]; do
@@ -236,16 +242,15 @@ _gc_tokenize() {
           tok_head=$tok
           if [ "$c" = "(" ]; then tok_head=${tok%?}; fi
           if [[ "$tok_head" =~ ^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?[+]?= ]] || [ "$glue_pending" -eq 1 ]; then
-            asg_now=1
-            for seg_word in ${seg[@]+"${seg[@]}"}; do
-              case "$seg_word" in
-                env | sudo | doas | nice | nohup | command | exec | time | builtin | -* | _g=*) ;;
-                *) if ! [[ "$seg_word" =~ ^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?[+]?= ]]; then asg_now=0; break; fi ;;
-              esac
-            done
+            asg_now=$prefix_ok
+            # 引数の位置(前置ではない)で代入風の語の中の置換の直後に語が続く形は、前段を再現できないので止める
+            if [ "$prefix_ok" -eq 0 ]; then asg_now=2; fi
           fi
         fi
         _gc_flush_seg
+        case "$c" in
+          ';' | '&' | '|') prefix_ok=1 ;;
+        esac
         # 単独の | は次のコマンドへ出力を渡す(|| は含まない)
         if [ "$c" = "|" ]; then
           prev=""
@@ -263,7 +268,7 @@ _gc_tokenize() {
           case "$prev" in
             '$') if [ "$soft_ok" -eq 1 ]; then paren_kinds="${paren_kinds}s"; else paren_kinds="${paren_kinds}t"; fi ;;
             '<' | '>') paren_kinds="${paren_kinds}t" ;;
-            *) paren_kinds="${paren_kinds}p" ;;
+            *) paren_kinds="${paren_kinds}p"; prefix_ok=1 ;;
           esac
           pipe_opaque=0
         elif [ "$c" = ")" ]; then
@@ -280,10 +285,10 @@ _gc_tokenize() {
           else
             opaque_soft=0
           fi
-          if [ "$pa" -eq 1 ]; then
+          if [ "$pa" -ge 1 ]; then
             case "$next" in
               '' | ' ' | $'\t' | $'\n' | ';' | '|' | '&' | ')' | '<' | '>') ;;
-              *) glue_pending=1 ;;
+              *) if [ "$pa" -eq 2 ]; then GIT_PARSE_ABORT=1; else glue_pending=1; fi ;;
             esac
           fi
         elif [ "$c" = '`' ]; then
@@ -291,10 +296,10 @@ _gc_tokenize() {
           if [ "$bt_open" -eq 1 ]; then
             pipe_opaque=1
             bt_open=0
-            if [ "$bt_assign" -eq 1 ]; then
+            if [ "$bt_assign" -ge 1 ]; then
               case "$next" in
                 '' | ' ' | $'\t' | $'\n' | ';' | '|' | '&' | ')' | '<' | '>') ;;
-                *) glue_pending=1 ;;
+                *) if [ "$bt_assign" -eq 2 ]; then GIT_PARSE_ABORT=1; else glue_pending=1; fi ;;
               esac
             fi
           else

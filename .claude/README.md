@@ -55,6 +55,11 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 - 変数やコマンド置換の結果を `git` の引数に渡す形（`x=--no-verify; git commit -m x $x`）。シェルへ渡る `echo` / heredoc の中の展開は拒否するが、直接の `git` 呼び出しの引数は追わない
 - 前段が `printf` などで、実行されるコマンドが hook 対象でない `xargs`（`printf x | xargs rm`）。サブコマンドを前段から渡す `printf 'push -f origin main' | xargs git` は止める。`| bash` と違い、`ls | xargs rm` を止めないために、前段を再現できなければ検査しない
 - `git` を実行するシェルの `GIT_DIR` などを、別の Bash 呼び出しで `export` する形、ブレース展開（`git commit {--no-verify,}`）
+- 置換の後ろに続く `git` の引数（`git commit -m x $(true) -n`、`git push $(true) -f origin main`）。置換の前後でセグメントが分かれるため、直接の `git` 呼び出しの引数としては検査しない
+- `git -c alias.c=commit c -n` のような、別名で付けたサブコマンド
+- 値付きオプションを持つラッパー（`env -u FOO`、`env -C .`、`sudo -u root`、`nice -n 5`）の後ろの、置換の直後に語が続く代入（`env -u FOO x=$(true)echo git commit -n`）
+- `printf -vHOME`（値を詰めた形）、`declare -n r; r=HOME`、`let HOME=1`、`(( HOME = 1 ))`、`set -a; : ${XDG_CONFIG_HOME:=/x}` など、`HOME` / `XDG_CONFIG_HOME` を書き換える、組み込みコマンド以外の形
+- ファイルから読む `xargs -a /tmp/cmds git`、`xargs git < /tmp/cmds`
 - hook が SIGKILL / OOM で強制終了された場合（EXIT trap は走らない）
 - 実行可能なファイルが `core.hooksPath` のディレクトリにあれば、中身が空でも有効とみなす（事故を防ぐ用途で、悪意ある偽装は対象外）
 
@@ -64,6 +69,8 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 - 変数展開を含む `echo` を、シェルや `xargs git` へ渡す形（`echo "$x" | bash`）
 - 対象リポジトリを変数・コマンド置換で指定する `git -C "$D" commit`、`cd $(git rev-parse --show-toplevel)/web && git commit`、空文字列の引数の `cd "" && git commit` など（hook 対象のサブコマンドのみ）
 - 前段を再現できないパイプの先の `xargs git commit`（`git ls-files | xargs git commit` など。`xargs git add` などは止めない）
+- `HOME` / `XDG_CONFIG_HOME` を書き換える組み込みコマンドの検査は、引数に名前があるかだけを見る（`printf 'HOME=%s' "$HOME"; git commit`、`printf '%s\n' HOME; git commit`、`for x in HOME; do ...; done; git commit` なども拒否する）
+- 引数の位置の代入風の語の中の置換の直後に語が続く形（`git commit -m $(true)x=$(true)y`）
 - 合計 40000 文字を超える展開（約 40K を超える `$(cat <<'EOF' ... EOF)` のコミットメッセージなど）
 
 `secret-scan.awk` の許可条件（誤検知を減らすための設計判断で、見逃しを許容している）:

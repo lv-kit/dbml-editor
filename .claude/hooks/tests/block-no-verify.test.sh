@@ -377,6 +377,17 @@ check $H 2 $'for HOME in /tmp/h; do git commit -m x; done'
 check $H 2 $'mapfile HOME < /dev/null; git commit -m x'
 check $H 0 $'read x <<< y; git commit -m x'
 
+# 第6周 B1: 前に置換や引数がある語を、代入の前置とみなして隠さない
+check $H 2 $'git commit --allow-empty -m $(true)x=$(true)y -n'
+check $H 2 $'git commit --allow-empty -m $(true)x=y$(true)z -n'
+check $H 2 $'git commit --allow-empty -m `true`x=`true`y -n'
+
+# 第6周 B2: 置換の直後の # は語の文字(コメントではない)
+check $H 2 $'x=$(true)#c git commit -n -m x'
+check $H 2 $'x=`true`#c git commit -n -m x'
+check $H 2 $'echo $(true)#c; git commit -n -m x'
+check $H 0 $'echo hi # git commit -n -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

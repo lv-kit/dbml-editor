@@ -418,6 +418,11 @@ check $H 2 $'a[1]+=$(true)b git push -f origin main'
 check $H 2 $'x=<(true)echo git push -f origin main'
 check $H 0 $'f=$(mktemp).json; echo $f'
 
+# 第6周 B1 / B2
+check $H 2 $'git push -m $(true)x=$(true)y -f origin main'
+check $H 2 $'x=$(true)#c git push -f origin main'
+check $H 2 $'echo $(true)#c; git push -f origin main'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'
