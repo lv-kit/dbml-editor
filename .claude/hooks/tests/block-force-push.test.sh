@@ -91,6 +91,8 @@ check $H 0 $'git push \\\n  -u origin feature/x'
 
 # 7周目
 check $H 2 $'echo a\\\\\ngit push -f origin main'
+check $H 2 $'echo a\\\\\\\\\ngit push -f origin main'
+check $H 2 $'echo a\\\\\\\n  git push -f origin main'
 check $H 0 $'echo a\\\\\\\ngit status'
 
 check_fail_closed_without_jq $H
