@@ -35,4 +35,5 @@
 
 - 1 コミット = 1 論理的変更。要件に無関係な整形・依存更新を混ぜない
 - 変更したコード・テスト・設定の関係を追跡可能に保つ（正本 `.cursorrules`）
-- commit/push/PR は `git-publisher` 専用 agent が担当する。push と新規 PR は外部反映前に人間の承認を得る
+- commit/push/PR は `git-publisher` 専用 agent が担当する。コミットは承認不要。push と新規 PR は外部反映前に人間の承認を得る（既存 PR の head への追加 push も、`.claude/workflows/pr.md` のとおり承認を得る）
+- merge は自動で行わない。人間が判断する

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { applyLocalD1Migrations } from '$lib/server/db/local-d1-migrations';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { createDb, type DbClient } from '$lib/server/db';
 import { authUser, organization, user } from '$lib/server/db/schema';
 import { createOrganizationForOwner } from './organization-creation';
@@ -263,7 +263,7 @@ describe('createOrganizationForOwner with local D1', () => {
 				slug: 'existing-organization-slug',
 				userId: requestingUser.id
 			})
-		).rejects.toThrow();
+		).resolves.toBeNull();
 
 		const organizations = await db
 			.select()
@@ -502,6 +502,33 @@ describe('createOrganizationForOwner with local D1', () => {
 			await failurePlatform.dispose();
 		}
 	}, 15000);
+
+	it('reuses the slug of a soft-deleted organization for a new organization', async () => {
+		const [deletedOrganization] = await db
+			.insert(organization)
+			.values({ name: 'Deleted organization', slug: 'reusable-slug', deletedAt: new Date() })
+			.returning({ id: organization.id });
+		const [requestingUser] = await db
+			.insert(user)
+			.values({ name: 'Reuser', email: 'reuser@example.com', userType: 'corporate' })
+			.returning({ id: user.id });
+
+		const organizationId = await createOrganizationForOwner(db, {
+			name: 'Reborn organization',
+			slug: 'reusable-slug',
+			userId: requestingUser.id
+		});
+
+		if (organizationId === null) throw new Error('organization creation failed');
+		expect(organizationId).not.toBe(deletedOrganization.id);
+		const [savedUser] = await db.select().from(user).where(eq(user.id, requestingUser.id));
+		expect(savedUser).toMatchObject({ organizationId, role: 'owner' });
+		const activeOrganizations = await db
+			.select()
+			.from(organization)
+			.where(and(eq(organization.slug, 'reusable-slug'), isNull(organization.deletedAt)));
+		expect(activeOrganizations.map((row) => row.id)).toEqual([organizationId]);
+	});
 
 	it('enforces unique emails and organization slugs', async () => {
 		await db.insert(organization).values({ name: 'Unique', slug: 'unique-slug' });

@@ -1,0 +1,114 @@
+#!/bin/bash
+source "$(dirname "$0")/helpers.sh"
+H=block-force-push
+
+REPO_MAIN=$(mktemp -d)
+REPO_FEATURE=$(mktemp -d)
+make_repo "$REPO_MAIN" main
+make_repo "$REPO_FEATURE" claude/topic
+trap 'rm -rf "$REPO_MAIN" "$REPO_FEATURE"' EXIT
+
+# cwd = main ブランチのリポジトリ
+cd "$REPO_MAIN" || exit 1
+check $H 2 'git push --force origin main'
+check $H 2 'git push -f origin main'
+check $H 2 'git push origin +main'
+check $H 2 'git push origin +HEAD:main'
+check $H 2 'git push origin +HEAD:refs/heads/main'
+check $H 2 'git push origin +refs/heads/main'
+check $H 2 'git push -f'
+check $H 2 'git push --force'
+check $H 2 'git push --force-with-lease'
+check $H 2 'git push --force-with-lease=main origin main'
+check $H 2 'git push -uf origin main'
+check $H 2 'git push -fu origin main'
+check $H 2 'git push origin main --force'
+check $H 2 'git -C x push --force origin main'
+check $H 2 'git -c a=b push --force origin main'
+check $H 2 'git push --force origin master'
+check $H 2 'git push --force origin HEAD'
+check $H 2 'git push --forc origin main'
+check $H 2 'git push --force --all origin'
+check $H 2 'git push --mirror origin'
+check $H 2 'git push --force origin "*:*"'
+check $H 2 'git add . && git push -f origin main'
+check $H 2 'git push -o ci.skip -f origin main'
+check $H 2 'bash -c "git push --force origin main"'
+check $H 2 'git push --force-if-includes origin main'
+check $H 2 'git push --delete origin main'
+check $H 2 'git push origin :main'
+
+# プロセス置換・シェルへの here-string / heredoc 経由
+check $H 2 'cat <(git push --force origin main)'
+check $H 2 'diff <(git push -f origin main) /dev/null'
+check $H 2 'echo hi > >(git push -f origin main)'
+check $H 2 'bash <<< "git push --force origin main"'
+check $H 2 "bash <<<'git push --force origin main'"
+check $H 2 $'bash <<EOF\ngit push --force origin main\nEOF'
+check $H 2 $'sh <<\'EOF\'\necho ok\ngit push -f origin main\nEOF'
+check $H 2 $'cat <<EOF | bash\ngit push --force origin main\nEOF'
+check $H 0 'cat <(echo hi)'
+check $H 0 $'cat <<EOF\ngit push --force origin main\nEOF'
+check $H 0 'cat <<< "git push --force origin main"'
+
+# パイプ入力・ANSI-C クォートの展開後の内容
+check $H 2 $'printf \'git push -f origin main\\n\' | bash'
+check $H 2 $'printf \'%s\\n\' \'git push -f origin main\' | bash'
+check $H 2 "bash <<< \$'git push -f origin main'"
+check $H 2 "git push \$'-f' origin main"
+check $H 2 "git push \$'--force' origin \$'main'"
+check $H 2 "bash -c \$'git push -f origin main'"
+check $H 0 $'printf \'%s\\n\' \'git status\' | bash'
+check $H 0 'echo hi | bash'
+
+# $'\0' など桁の足りない ANSI-C エスケープの後ろにある force push を見逃さない
+check $H 2 $'find . -print0 | while IFS= read -r -d $\'\\0\' f; do :; done; git push -f origin main'
+check $H 2 $'echo $\'\\x4\' ; git push -f origin main ; echo $\'x\''
+check $H 2 $'echo $\'\\x\' ; git push -f origin main'
+check $H 2 $'echo $\'\\1\' ; git push -f origin main'
+# $'\n' で作った改行の後ろのコマンド
+check $H 2 $'bash -c $\'echo a\\ngit push -f origin main\''
+check $H 2 $'bash -c "echo a\ngit push -f origin main"'
+check $H 2 $'eval $\'echo a\\ngit push -f origin main\''
+# echo のオプション付きでパイプ入力
+check $H 2 $'echo -e \'git push -f origin main\' | bash'
+check $H 2 $'echo -n \'git push -f origin main\' | bash'
+check $H 2 $'echo -ne "git push -f origin main\\n" | sh'
+check $H 0 $'echo -e \'git status\' | bash'
+check $H 0 $'echo $\'a\\nb\' && git push origin claude/topic'
+
+# 前段が空トークンだけのパイプでパーサが異常終了(fail-open)しない
+check $H 2 $'\'\' | bash; git push -f origin main'
+check $H 2 $'"" | sh; git push -f origin main'
+check $H 2 $'echo | bash; git push -f origin main'
+check $H 2 $'true | cat | bash; git push -f origin main'
+
+# 誤ブロックしない
+check $H 0 'git push --force origin feature/main'
+check $H 0 'git push --force origin claude/main-fix'
+check $H 0 'git push origin main'
+check $H 0 'git push -u origin main'
+check $H 0 'git push -n origin main'
+check $H 0 'git push --force origin HEAD:claude/topic'
+check $H 0 'git push origin +claude/topic'
+check $H 0 'git push --follow-tags origin claude/topic'
+check $H 0 'git status'
+check $H 0 'echo "git push -f origin main"'
+check $H 0 'git log --oneline main'
+check $H 0 'git commit -m "git push --force origin main"'
+
+# 現在ブランチが作業ブランチなら、refspec 省略の force は許可。-C や cd で main を指せば拒否
+cd "$REPO_FEATURE" || exit 1
+check $H 0 'git push -f'
+check $H 0 'git push --force-with-lease origin'
+check $H 0 'git push --force origin HEAD'
+check $H 2 'git push --force origin main'
+check $H 2 "git -C $REPO_MAIN push --force"
+check $H 2 "cd $REPO_MAIN && git push -f"
+
+check_fail_closed_without_jq $H
+
+run_hook_raw $H 'not json'
+expect_rc 2 "$H: 不正 JSON は rc=2"
+
+finish

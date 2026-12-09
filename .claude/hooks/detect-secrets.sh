@@ -1,34 +1,43 @@
 #!/bin/bash
-# PreToolUse/Edit|Write: 秘密情報のハードコードを検出しブロックする（env 参照は許可）
+# PreToolUse/Edit|Write: 秘密情報のハードコードを検出しブロックする（env 参照・プレースホルダ・UI ラベルは許可）
+# 判定ロジックは lib/secret-scan.awk(値単位)。.env.example と Markdown は対象外。
+# jq 不在・入力 JSON 不正・awk 失敗のときは検査できないので fail-closed(exit 2)。
 set -euo pipefail
-command -v jq >/dev/null 2>&1 || { echo "[Hook] jq required; skipping detect-secrets" >&2; exit 0; }
+LC_ALL=C
+export LC_ALL
 
+HOOK_DIR="${BASH_SOURCE[0]%/*}"
+# shellcheck source=lib/fail-closed.sh
+source "$HOOK_DIR/lib/fail-closed.sh"
+
+hook_require_jq detect-secrets
 INPUT=$(cat)
-FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty')
+FILE=$(hook_input_field detect-secrets "$INPUT" '.tool_input.file_path // empty')
 # Write は content、Edit は new_string を対象にする
-CONTENT=$(echo "$INPUT" | jq -r '.tool_input.content // .tool_input.new_string // empty')
+CONTENT=$(hook_input_field detect-secrets "$INPUT" '.tool_input.content // .tool_input.new_string // empty')
 
-# .env.example やドキュメントは対象外
 case "$FILE" in
-  *.env.example|*.md|*.mdx) exit 0 ;;
+  *.env.example | *.md | *.mdx) exit 0 ;;
 esac
 
-# key = "literal value" 形式のハードコードを検出。env 参照/プレースホルダは許可
-# 対象キー: password / passwd / api_key / apikey / secret / token / private_key
-SUSPECT=$(echo "$CONTENT" | grep -Eni \
-  '(password|passwd|api[_-]?key|secret|token|private[_-]?key)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{6,}' \
-  || true)
+# hook 自身のテストは、検出対象に見えるダミー値を fixture として含むため対象外にする。
+# ".." を含むパスで別の場所を除外させないよう、トラバーサルは除外しない。
+case "$FILE" in
+  *..*) ;;
+  .claude/hooks/tests/* | */.claude/hooks/tests/*) exit 0 ;;
+esac
 
-if [ -n "$SUSPECT" ]; then
-  # env 経由（process.env / $env / import.meta.env / getenv / placeholder）は許可
-  FILTERED=$(echo "$SUSPECT" | grep -Eiv \
-    'process\.env|import\.meta\.env|\$env|getenv|os\.environ|\{\{|<|xxx|placeholder|example|your[_-]|change[_-]?me|\.\.\.' \
-    || true)
-  if [ -n "$FILTERED" ]; then
-    echo "[ブロック] 秘密情報のハードコードが疑われます:" >&2
-    echo "$FILTERED" | sed 's/^/  /' >&2
-    echo "env 経由（\$env/dynamic/private 等）で参照してください（正本: .claude/rules/common/security.md）。" >&2
-    exit 2
-  fi
+[ -z "$CONTENT" ] && exit 0
+
+if ! HITS=$(printf '%s\n' "$CONTENT" | awk -f "$HOOK_DIR/lib/secret-scan.awk"); then
+  echo "[ブロック] detect-secrets: スキャナの実行に失敗したため検査できません。" >&2
+  exit 2
+fi
+
+if [ -n "$HITS" ]; then
+  echo "[ブロック] 秘密情報のハードコードが疑われます:" >&2
+  printf '%s\n' "$HITS" >&2
+  echo "env 経由（\$env/dynamic/private 等）で参照してください（正本: .claude/rules/common/security.md）。" >&2
+  exit 2
 fi
 exit 0

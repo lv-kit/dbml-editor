@@ -356,3 +356,173 @@ Table posts {
 		await expect.element(page.getByTestId('diagram-mutation-error')).not.toBeInTheDocument();
 	});
 });
+
+describe('DbmlDiagram tables with the same name in different schemas', () => {
+	const DBML_WITH_SAME_NAME_TABLES = `
+Table a.users {
+  id integer [pk]
+}
+
+Table b.users {
+  id integer [pk]
+}
+
+Table a.posts {
+  id integer [pk]
+  user_id integer
+}
+
+Table b.posts {
+  id integer [pk]
+  user_id integer
+}
+
+Ref: a.posts.user_id > a.users.id
+Ref: b.posts.user_id > b.users.id
+`;
+
+	const DBML_WITHOUT_REFS = `
+Table a.users {
+  id integer [pk]
+}
+
+Table b.users {
+  id integer [pk]
+}
+
+Table b.posts {
+  id integer [pk]
+  user_id integer
+}
+`;
+
+	// The unit-test page has no Tailwind, so `sr-only` text would push the SVG down and break the
+	// container-to-SVG coordinate mapping that real drags rely on.
+	beforeEach(() => {
+		const style = document.createElement('style');
+		style.dataset.diagramTestScreenReader = 'true';
+		style.textContent =
+			'.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; }';
+		document.head.appendChild(style);
+	});
+
+	afterEach(() => {
+		document.head.querySelector('[data-diagram-test-screen-reader]')?.remove();
+	});
+
+	function byTestId(testId: string): Element {
+		const element = document.querySelector(`[data-testid="${testId}"]`);
+		if (!element) throw new Error(`${testId} was not rendered`);
+		return element;
+	}
+
+	function center(element: Element) {
+		const rect = element.getBoundingClientRect();
+		return { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
+	}
+
+	async function dragBetween(from: Element, to: Element) {
+		await waitForTwoFrames();
+		const start = center(from);
+		const end = center(to);
+		const container = document.querySelector('[role="application"]')!;
+		from.dispatchEvent(new MouseEvent('mousedown', { ...start, button: 0, bubbles: true }));
+		container.dispatchEvent(new MouseEvent('mousemove', { ...end, bubbles: true }));
+		window.dispatchEvent(new MouseEvent('mouseup', { ...end, bubbles: true }));
+		await waitForTwoFrames();
+	}
+
+	it('removes only the selected schema table', async () => {
+		const user = userEvent.setup();
+		const onchange = vi.fn();
+		render(DbmlDiagram, { dbml: DBML_WITH_SAME_NAME_TABLES, onchange });
+		await user.click(document.querySelector('[role="application"]')!);
+		// Tables are ordered by schema: a.users, a.posts, b.users, b.posts.
+		await user.keyboard('{ArrowRight}');
+		await user.keyboard('{ArrowRight}');
+		await user.keyboard('{ArrowRight}');
+		await expect.element(page.getByText('選択中: b.users')).toBeInTheDocument();
+		await user.keyboard('{Delete}');
+
+		expect(onchange).toHaveBeenCalledOnce();
+		const updated: string = onchange.mock.calls[0][0];
+		expect(updated).toContain('Table a.users');
+		expect(updated).not.toContain('Table b.users');
+		expect(updated).toContain('Ref: a.posts.user_id > a.users.id');
+		expect(updated).not.toContain('b.posts.user_id > b.users.id');
+	});
+
+	it('moves only the dragged schema table', async () => {
+		render(DbmlDiagram, { dbml: DBML_WITHOUT_REFS });
+		await expect.element(page.getByTestId('table-header-a.users')).toBeInTheDocument();
+		const firstBefore = byTestId('table-header-a.users').getBoundingClientRect();
+		const secondBefore = byTestId('table-header-b.users').getBoundingClientRect();
+
+		const secondHeader = byTestId('table-header-b.users');
+		await waitForTwoFrames();
+		const start = center(secondHeader);
+		const container = document.querySelector('[role="application"]')!;
+		secondHeader.dispatchEvent(new MouseEvent('mousedown', { ...start, button: 0, bubbles: true }));
+		container.dispatchEvent(
+			new MouseEvent('mousemove', {
+				clientX: start.clientX,
+				clientY: start.clientY + 120,
+				bubbles: true
+			})
+		);
+		window.dispatchEvent(
+			new MouseEvent('mouseup', {
+				clientX: start.clientX,
+				clientY: start.clientY + 120,
+				bubbles: true
+			})
+		);
+		await waitForTwoFrames();
+
+		const firstAfter = byTestId('table-header-a.users').getBoundingClientRect();
+		const secondAfter = byTestId('table-header-b.users').getBoundingClientRect();
+		expect(firstAfter.top).toBe(firstBefore.top);
+		expect(secondAfter.top - secondBefore.top).toBeGreaterThan(100);
+	});
+
+	it('draws each ref between the tables of its own schema', async () => {
+		render(DbmlDiagram, { dbml: DBML_WITH_SAME_NAME_TABLES });
+		await expect
+			.element(page.getByTestId('ref-line-a.posts.user_id-a.users.id'))
+			.toBeInTheDocument();
+
+		const first = byTestId('ref-line-a.posts.user_id-a.users.id').getAttribute('d');
+		const second = byTestId('ref-line-b.posts.user_id-b.users.id').getAttribute('d');
+		expect(first).not.toBe(second);
+	});
+
+	it('selects only the clicked ref', async () => {
+		render(DbmlDiagram, { dbml: DBML_WITH_SAME_NAME_TABLES, onchange: vi.fn() });
+		await expect
+			.element(page.getByTestId('ref-hit-b.posts.user_id-b.users.id'))
+			.toBeInTheDocument();
+
+		byTestId('ref-hit-b.posts.user_id-b.users.id').dispatchEvent(
+			new MouseEvent('mousedown', { button: 0, bubbles: true })
+		);
+		await waitForTwoFrames();
+
+		expect(byTestId('ref-line-b.posts.user_id-b.users.id').getAttribute('stroke-width')).toBe(
+			'2.5'
+		);
+		expect(byTestId('ref-line-a.posts.user_id-a.users.id').getAttribute('stroke-width')).toBe(
+			'1.5'
+		);
+	});
+
+	it('adds a ref between the fields of the dragged schema tables', async () => {
+		const onchange = vi.fn();
+		render(DbmlDiagram, { dbml: DBML_WITHOUT_REFS, onchange });
+		await expect.element(page.getByTestId('field-row-b.posts-user_id')).toBeInTheDocument();
+
+		await dragBetween(byTestId('field-row-b.posts-user_id'), byTestId('field-row-b.users-id'));
+
+		expect(onchange).toHaveBeenCalledOnce();
+		expect(onchange.mock.calls[0][0]).toContain('Ref: b.posts.user_id > b.users.id');
+	});
+});
