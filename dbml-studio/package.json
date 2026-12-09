@@ -1,7 +1,7 @@
 {
   "name": "dbml-studio",
   "version": "0.1.0",
-  "packageManager": "pnpm@11.2.2",
+  "packageManager": "pnpm@12.28.0",
   "description": "",
   "type": "module",
   "scripts": {
@@ -32,7 +32,7 @@
     "@codemirror/view": "^6.44.2",
     "@dbml/core": "^13.1.1",
     "@lezer/highlight": "^1.2.5",
-    "@lucide/svelte": "^1.88.0",
+    "@lucide/svelte": "^1.89.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-fs": "^2.8.0",
@@ -47,7 +47,7 @@
   "devDependencies": {
     "@e2e-dev/web": "0.17.2",
     "@sveltejs/adapter-static": "^4.0.1",
-    "@sveltejs/kit": "^3.5.0",
+    "@sveltejs/kit": "^3.5.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/forms": "^0.5.11",
     "@tailwindcss/vite": "^4.3.5",
