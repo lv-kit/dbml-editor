@@ -53,45 +53,58 @@ while IFS= read -r seg; do
     printf '%s' "$seg" | grep -Eq '[[:space:]]-[A-Za-mo-z]*n[A-Za-z]*([[:space:]]|$)'; then
     block "git commit -n(--no-verify)による検証 hook の回避は禁止です。"
   fi
-  # git config による core.hooksPath の変更(値の設定・削除)。読み取り(--get / --list / 値なしの照会)だけ許可する。
-  # --unset は、.githooks を無効化して既定の hooksPath に戻すので許可しない
-  if printf '%s' "$seg" | grep -Eiq '[[:space:]]config([[:space:]]|$)'; then
-    # セクション単位の削除・改名(core.hooksPath ごと消える)
-    if printf '%s' "$seg" | grep -Eiq '[[:space:]]-{0,2}(remove|rename)-section[[:space:]]+core([[:space:]]|$)'; then
-      block "git config による core セクションの削除・改名(core.hooksPath の削除を含む)は禁止です。"
-    fi
-  fi
-  if printf '%s' "$seg" | grep -Eiq '[[:space:]]config([[:space:]]|$)' && printf '%s' "$seg" | grep -Eiq 'hookspath'; then
-    if printf '%s' "$seg" | grep -Eq '[[:space:]](--unset|--unset-all|--replace-all|--add)([[:space:]]|$)'; then
-      block "git config による core.hooksPath の変更・削除は禁止です。"
-    fi
-    # config の後ろの語を順に見る。最初の位置引数(-で始まらない語)の前にある読み取りオプション(--get など)だけが有効で、
-    # 最初の位置引数の後ろの語は、-で始まっていても値(git はオプションとして解釈しない)。
-    # 最初の位置引数が get / list なら読み取り、set / unset なら変更。それ以外は、値(後ろの語)があれば設定とみなす
-    after_config=$(printf '%s' "$seg" | sed -E 's/^(.*[[:space:]])?config([[:space:]]+|$)//')
-    read -r -a cfg_words <<<"$after_config" || true
-    first=""
-    extra=0
-    readflag=0
-    for word in ${cfg_words[@]+"${cfg_words[@]}"}; do
-      if [ -z "$first" ]; then
-        case "$word" in
-          --get | --get-all | --get-regexp | --list | -l) readflag=1 ;;
-          -*) ;;
-          *) first=$word ;;
-        esac
-      else
-        extra=$((extra + 1))
-      fi
+  # git config: core.hooksPath の変更・削除と、core セクションの削除・改名を止める。
+  # 拒否する形を列挙せず、許可する形を限定する。読み取りの形(場所・形式のオプション、読み取り操作、名前 1 つ)に
+  # 完全に一致するときだけ許可し、core.hooksPath に触れるそれ以外の git config はすべて拒否する。
+  read -r -a seg_words <<<"$seg" || true
+  git_at=-1
+  for ((i = 0; i < ${#seg_words[@]}; i++)); do
+    case "${seg_words[i]##*/}" in git) git_at=$i; break ;; esac
+  done
+  if [ "$git_at" -ge 0 ]; then
+    # git のグローバルオプション(値を取る -C / -c など)を読み飛ばして、サブコマンドを探す
+    j=$((git_at + 1))
+    sub=""
+    while [ "$j" -lt "${#seg_words[@]}" ]; do
+      w=${seg_words[j]}
+      case "$w" in
+        -C | -c | --git-dir | --work-tree | --namespace | --config-env | --super-prefix | --exec-path) j=$((j + 2)) ;;
+        -*) j=$((j + 1)) ;;
+        *) sub=$w; break ;;
+      esac
     done
-    case "$first" in
-      get | list) ;;
-      set | unset) block "git config による core.hooksPath の変更・削除は禁止です。" ;;
-      *)
-        if [ "$readflag" -eq 0 ] && [ "$extra" -ge 1 ]; then
-          block "git config による core.hooksPath の書き換えは禁止です。"
-        fi ;;
-    esac
+    if [ "$sub" = config ]; then
+      cfg_args=("${seg_words[@]:j+1}")
+      has_hookspath=0
+      has_section_op=0
+      has_core=0
+      allowed=1
+      names=0
+      for w in ${cfg_args[@]+"${cfg_args[@]}"}; do
+        lw=$(printf '%s' "$w" | tr 'A-Z' 'a-z')
+        # 名前の後ろの語は、-で始まっていても値(git は名前の後ろをオプションとして解釈しない)なので、読み取りの形ではない
+        if [ "$names" -ge 1 ]; then allowed=0; fi
+        case "$lw" in
+          *hookspath*) has_hookspath=1; names=$((names + 1)) ;;
+        esac
+        case "$lw" in
+          remove-section | rename-section | --remove-section | --rename-section) has_section_op=1 ;;
+          core) has_core=1 ;;
+        esac
+        case "$lw" in
+          # 場所・形式・読み取りのオプションと操作だけが、読み取りの形に含まれる
+          --global | --local | --system | --worktree | --show-origin | --show-scope | --type=* | -z | --null | --name-only | --includes | --no-includes | --bool | --int | --path | --get | --get-all | --get-regexp | --get-urlmatch | --list | -l | get | list) ;;
+          *hookspath*) ;;
+          *) allowed=0 ;;
+        esac
+      done
+      if [ "$has_section_op" -eq 1 ] && [ "$has_core" -eq 1 ]; then
+        block "git config による core セクションの削除・改名(core.hooksPath の削除を含む)は禁止です。"
+      fi
+      if [ "$has_hookspath" -eq 1 ] && { [ "$allowed" -eq 0 ] || [ "$names" -ne 1 ]; }; then
+        block "git config による core.hooksPath の変更・削除は禁止です(許可するのは、名前 1 つの読み取りだけ)。"
+      fi
+    fi
   fi
 done < <(printf '%s\n' "$STRIPPED" | tr ';&|' '\n\n\n')
 
