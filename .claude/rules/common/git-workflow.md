@@ -25,8 +25,8 @@
 
 | hook | 防御内容 |
 |---|---|
-| `block-no-verify` | `git commit --no-verify` をブロック |
-| `block-force-push` | `main` への force push をブロック |
+| `block-no-verify` | `--no-verify`（省略形を含む）、`git commit -n`、`core.hooksPath` の差し替え・設定・削除をブロック（読み取りは許可） |
+| `block-force-push` | `main` / `master` / `develop` への force push（`+refspec`、`--mirror`、`--all` / `--branches` の force を含む）と削除をブロック |
 | `.githooks/pre-commit` | git 自体が実行する。コミット前に、ステージ済みの `web/`（prettier --check）と `dbml-studio/`（pnpm run check）を検査し、失敗ならコミット中止 |
 | `.githooks/pre-push` | git 自体が実行する。保護ブランチへの履歴の書き換えと削除を拒否 |
 
