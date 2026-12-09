@@ -56,6 +56,25 @@ short_cluster_has_n() { # <引数> : 0=含む / 1=含まない / 2=末尾が値�
   return 1
 }
 
+# 設定ファイル(リポジトリ・グローバル・システム)に永続化された core.hooksPath が、検証 hook を実質無効にしているか。
+# 設定されていて、そのパスがディレクトリでない(/dev/null や存在しないパス)か、実行可能なファイルを 1 つも含まないとき真
+# (husky の .husky/_ のように、実行可能な hook を置いたディレクトリへ向けるのは許可する)。
+hooks_disabled_by_config() { # <作業ディレクトリ>
+  local dir="$1" hooks_path top resolved found
+  hooks_path=$(git -C "$dir" config --get core.hooksPath 2>/dev/null) || return 1
+  [ -n "$hooks_path" ] || return 1
+  top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || top=$dir
+  case "$hooks_path" in
+    '~'/*) resolved="$HOME/${hooks_path#\~/}" ;;
+    /*) resolved=$hooks_path ;;
+    *) resolved="$top/$hooks_path" ;;
+  esac
+  [ -d "$resolved" ] || return 0
+  found=$(find "$resolved" -maxdepth 1 -type f -perm -u+x 2>/dev/null | head -n 1 || true)
+  [ -n "$found" ] && return 1
+  return 0
+}
+
 block() {
   echo "[ブロック] $1 は禁止です。pre-commit 等の検証をスキップしないでください。" >&2
   echo "検証が失敗する場合は原因を修正してからコミットしてください（正本: .cursorrules）。" >&2
@@ -70,6 +89,7 @@ for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
   is_hooked_subcommand "$sub" || continue
 
   if [ "$GIT_HOOKS_OVERRIDE" -eq 1 ]; then block "git -c core.hooksPath による hook の無効化"; fi
+  if hooks_disabled_by_config "${GIT_FIELDS[0]}"; then block "core.hooksPath が検証 hook を無効にしている設定"; fi
 
   nfields=${#GIT_FIELDS[@]}
   idx=2

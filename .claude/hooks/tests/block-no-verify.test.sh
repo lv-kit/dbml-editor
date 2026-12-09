@@ -132,10 +132,63 @@ check $H 2 $'env -S \'git commit --no-verify -m x\''
 
 # H1 / H3 / H5(block-no-verify 側)
 check $H 0 $'git log | bash -c \'grep hash\''
-check $H 0 $'git log | sh -c \'grep -c fish\''
+check $H 0 $'git log | sh -c \'grep -c finish\''
 check $H 2 $'(echo \'git commit -n -m x\'; echo hi) 2>&1 | bash'
 check $H 2 $'(echo \'git commit -n -m x\'; echo hi) >/dev/stdout | sh'
 check $H 2 'exec -ca foo git commit -n -m x'
+
+# 変数展開・コマンド置換・xargs・別シェル経由(block-no-verify 側)
+check $H 2 $'X=\'git commit -n -m x\'; echo "$X" | bash'
+check $H 2 $'echo \'git commit --no-verify -m x\' | bash -c \'$(head -1)\''
+check $H 2 $'echo \'commit --no-verify -m x\' | xargs git'
+check $H 2 $'echo \'git commit -n -m x\' | tcsh'
+check $H 2 $'echo \'git commit -n -m x\' | BASH'
+check $H 2 'GIT commit -n -m x'
+check $H 0 $'x=$(date) echo hi | bash'
+
+# 永続化された core.hooksPath(別の Bash 呼び出しで設定してから commit する形)を、実際の git config から検出する
+REPO_HP=$(mktemp -d)
+HP_ELSEWHERE=$(mktemp -d)
+HP_EMPTY=$(mktemp -d)
+HP_EXEC=$(mktemp -d)
+HP_HOME=$(mktemp -d)
+make_repo "$REPO_HP" claude/topic
+printf '#!/bin/sh\nexit 0\n' >"$HP_EXEC/pre-commit"
+chmod +x "$HP_EXEC/pre-commit"
+cd "$REPO_HP" || exit 1
+git config core.hooksPath /dev/null
+check $H 2 'git commit -m x'
+check $H 2 'git push origin x'
+check $H 0 'git status'
+check $H 0 'git config --get core.hooksPath'
+git config core.hooksPath "$HP_EMPTY"
+check $H 2 'git commit -m x'
+git config core.hooksPath "$HP_EMPTY/not-exist"
+check $H 2 'git commit -m x'
+git config core.hooksPath "$HP_EXEC"
+check $H 0 'git commit -m x'
+git config core.hooksPath .git/hooks-none
+check $H 2 'git commit -m x'
+git config --unset core.hooksPath
+check $H 0 'git commit -m x'
+git config core.hooksPath /dev/null
+cd "$HP_ELSEWHERE" || exit 1
+check $H 2 "git -C $REPO_HP commit -m x"
+check $H 2 "cd $REPO_HP && git commit -m x"
+check $H 0 'git status'
+cd "$REPO_HP" || exit 1
+git config --unset core.hooksPath
+# グローバル設定(HOME の .gitconfig)で無効化されている場合
+printf '[core]\n\thooksPath = /dev/null\n' >"$HP_HOME/.gitconfig"
+HOME="$HP_HOME" GIT_CONFIG_NOSYSTEM=1 check $H 2 'git commit -m x'
+rm -f "$HP_HOME/.gitconfig"
+# コマンドラインで設定ファイルを差し替える形
+check $H 2 'GIT_CONFIG_GLOBAL=/tmp/evil-gitconfig git commit -m x'
+check $H 2 'GIT_CONFIG_SYSTEM=/tmp/evil-gitconfig git commit -m x'
+check $H 0 'GIT_CONFIG_GLOBAL=/dev/null git commit -m x'
+check $H 0 'GIT_CONFIG_SYSTEM=/dev/null git commit -m x'
+cd "$HOOKS_DIR/tests" || exit 1
+rm -rf "$REPO_HP" "$HP_ELSEWHERE" "$HP_EMPTY" "$HP_EXEC" "$HP_HOME"
 
 check_fail_closed_without_jq $H
 

@@ -210,7 +210,7 @@ check $H 0 $'git log --oneline | bash -c \'grep -i refresh\''
 check $H 0 $'git log | bash -c \'grep -i category\''
 check $H 0 $'npm ls | bash -c \'grep -i threads\''
 check $H 0 $'git log | bash -c \'wc -l > /tmp/push.txt\''
-check $H 0 $'git log | sh -c \'grep -c fish\''
+check $H 0 $'git log | sh -c \'grep -c finish\''
 check $H 2 $'echo \'git push -f origin main\' | bash -c \'/bin/sh\''
 check $H 2 $'echo \'git push -f origin main\' | bash -c \'cat | sh\''
 check $H 2 $'echo \'git push -f origin main\' | bash -c \'exec bash\''
@@ -227,6 +227,60 @@ check $H 0 $'(date); echo hi | bash'
 check $H 2 'exec -ca foo git push -f origin main'
 check $H 2 'exec -cla foo git push -f origin main'
 check $H 0 'exec -ca foo git status'
+
+# 変数展開・コマンド置換経由でシェルへ渡る内容は、再現できないので止める(fail-closed)
+check $H 2 $'X=\'git push -f origin main\'; echo "$X" | bash'
+check $H 2 $'echo "${X:-git push -f origin main}" | bash'
+check $H 2 $'echo \'$X\' | bash'
+check $H 2 $'X=\'git push -f origin main\'; bash <<< "$X"'
+check $H 0 $'echo hi | bash'
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'mapfile a; ${a[0]}\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'readarray a; ${a[0]}\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'$(head -1)\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'$(sed -n 1p)\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'x=$(dd status=none); $x\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'`head -n1`\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'xargs sh -c\''
+
+# xargs が前段(echo / cat)の内容を引数にしてコマンドを実行する形
+check $H 2 $'echo \'push -f origin main\' | xargs git'
+check $H 2 $'echo \'git push -f origin main\' | xargs -I{} env -S {}'
+check $H 2 $'echo \'git push -f origin main\' | xargs -I{} sh -c {}'
+check $H 0 $'echo \'push -f origin main\' | xargs -I{} git {}'
+check $H 2 $'echo \'push -f origin main\' | xargs env git'
+check $H 0 $'echo hi | xargs git status'
+check $H 0 $'ls | xargs rm -f'
+check $H 0 $'git ls-files | xargs git add'
+
+# シェルの一覧(csh / tcsh / fish / mksh / ash / ksh93 / busybox sh)と、大文字小文字(macOS の APFS は区別しない)
+check $H 2 $'echo \'git push -f origin main\' | tcsh'
+check $H 2 $'echo \'git push -f origin main\' | csh'
+check $H 2 $'echo \'git push -f origin main\' | fish'
+check $H 2 $'echo \'git push -f origin main\' | mksh'
+check $H 2 $'echo \'git push -f origin main\' | ash'
+check $H 2 $'echo \'git push -f origin main\' | ksh93'
+check $H 2 $'echo \'git push -f origin main\' | busybox sh'
+check $H 2 $'echo \'git push -f origin main\' | BASH'
+check $H 2 $'echo \'git push -f origin main\' | /bin/SH'
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'tcsh\''
+check $H 2 'GIT push -f origin main'
+check $H 0 'GIT status'
+
+# 誤ブロックの修正: 代入の前置の $( ... ) は、パイプ前段のサブシェルではない
+check $H 0 $'x=$(date) echo hi | bash'
+check $H 0 $'x=$(date) git log | head'
+check $H 2 $'(echo \'git push -f origin main\'; echo hi) | bash'
+
+# 予算: 単一引用符の中の $( は、外側のシェルでは実行されないので、二重に数えない
+BIG22K=$(head -c 22000 /dev/zero | tr '\0' 'x')
+check_within $H 0 "bash -c 'echo \$(date) ${BIG22K}'" 8
+check_within $H 0 "bash -c 'echo ${BIG22K}'" 8
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'cat\''
+
+# 回帰テストの強化: 元のバグ(空トークンの前段)を実際に再現する形
+check $H 2 $'bash <<<\'\'; git push -f origin main'
+check $H 2 $'$\'\' | bash; git push -f origin main'
+check $H 2 $'\'\' | bash; git push -f origin main'
 
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
