@@ -335,6 +335,48 @@ check $H 0 $'git ls-files | xargs git add'
 check $H 2 $'x=$(true)echo git commit --no-verify'
 check $H 2 $'x=`true`: git commit --no-verify'
 
+# 第5周 F1: xargs の git にサブコマンドを前段から渡す形
+check $H 2 $'printf \'commit --allow-empty -n -m y\' | xargs git'
+check $H 2 $'printf \'commit -m z\' | xargs git -c core.hooksPath=/dev/null'
+check $H 2 $'echo Y29tbWl0IC1uIC1tIHg= | base64 -d | xargs git'
+check $H 2 $'echo COMMIT -N | tr A-Z a-z | xargs git'
+check $H 2 $'printf \'commit -n -m x\' | xargs git --no-pager'
+check $H 2 $'printf \'commit -n -m x\' | xargs -0 git'
+check $H 2 $'printf \'commit -n -m x\' | xargs env git'
+check $H 2 $'printf \'commit -n -m x\' | xargs sudo git'
+check $H 0 $'git ls-files | xargs git add'
+
+# 第5周 F2: 代入の値の中の置換の直後に語が続く形(env の後ろ、+=、配列要素、プロセス置換)
+check $H 2 $'env x=$(true)echo git commit -n -m x'
+check $H 2 $'env x=`true`echo git commit -n -m x'
+check $H 2 $'env -i x=$(true)echo git commit -n -m x'
+check $H 2 $'x+=$(true)echo git commit -n -m x'
+check $H 2 $'x+=`true`echo git commit -n -m x'
+check $H 2 $'a[1]+=$(true)b git commit -n -m x'
+check $H 2 $'x=<(true)echo git commit -n -m x'
+check $H 2 $'x=>(true)echo git commit -n -m x'
+check $H 2 $'x=$(date)-$(id -u) git commit -n -m x'
+
+# 第5周 F3: 代入の値で置換の後ろに文字が続く日常的な形は止めない
+check $H 0 $'f=$(mktemp).json; echo $f'
+check $H 0 $'p=`pwd`/web; cd $p'
+check $H 0 $'v=$(printf %s a)/b git status'
+check $H 0 $'TS=$(date +%s)_$(id -u) npm test'
+check $H 0 $'x=$(date)-$(id -u); echo $x'
+check $H 0 $'x=$(date)$(id -u) echo hi'
+check $H 0 $'x=$(echo a)"b c"; echo $x'
+check $H 0 $'ROOT=$(git rev-parse --show-toplevel)/web; cd $ROOT'
+check $H 0 $'x=$(date)echo git commit -m x'
+check $H 2 $'$(true)git commit -n -m x'
+
+# 第5周 F4: 構文上の代入以外で HOME を変える形
+check $H 2 $'read HOME <<< /tmp/h; git commit -m x'
+check $H 2 $'printf -v HOME %s /tmp/h; git commit -m x'
+check $H 2 $'declare -n r=HOME; r=/tmp/h; git commit -m x'
+check $H 2 $'for HOME in /tmp/h; do git commit -m x; done'
+check $H 2 $'mapfile HOME < /dev/null; git commit -m x'
+check $H 0 $'read x <<< y; git commit -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

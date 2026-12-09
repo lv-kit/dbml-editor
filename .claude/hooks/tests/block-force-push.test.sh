@@ -377,7 +377,8 @@ check $H 0 $'git branch --merged | xargs git branch -d'
 check $H 2 $'x=$(true)echo git push -f origin main'
 check $H 2 $'x=`true`echo git push -f origin main'
 check $H 2 $'x=$(true)true git push -f origin main'
-check $H 2 $'x=a$(true)b echo git push -f origin main'
+check $H 2 $'x=a$(true)b git push -f origin main'
+check $H 0 $'x=a$(true)b echo git push -f origin main'
 check $H 0 $'cd $(git rev-parse --show-toplevel)/web && git status'
 check $H 0 $'echo $(date)/file'
 check $H 0 $'x=$(date) echo hi'
@@ -404,6 +405,18 @@ check $H 0 'git push --force origin HEAD'
 check $H 2 'git push --force origin main'
 check $H 2 "git -C $REPO_MAIN push --force"
 check $H 2 "cd $REPO_MAIN && git push -f"
+
+# 第5周 F1: xargs の git にサブコマンドを前段から渡す形
+check $H 2 $'printf \'push -f origin main\' | xargs git'
+check $H 2 $'echo cHVzaCAtZiBvcmlnaW4gbWFpbg== | base64 -d | xargs git'
+check $H 2 $'printf \'push -f origin main\' | xargs env git'
+
+# 第5周 F2: 代入の値の中の置換の直後に語が続く形
+check $H 2 $'env x=$(true)echo git push -f origin main'
+check $H 2 $'x+=$(true)echo git push -f origin main'
+check $H 2 $'a[1]+=$(true)b git push -f origin main'
+check $H 2 $'x=<(true)echo git push -f origin main'
+check $H 0 $'f=$(mktemp).json; echo $f'
 
 check_fail_closed_without_jq $H
 

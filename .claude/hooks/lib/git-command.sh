@@ -66,7 +66,7 @@ _gc_is_hookspath() {
 # 文字列をトークン化し、コマンド区切りごとの GIT_CALL_SEP 区切り文字列を _GC_SEGMENTS に入れる
 _gc_tokenize() {
   local s="$1" n=${#1} i=0 c next tok="" intok=0 redirect=0 hd_wait=0 hs_wait=0 heredocs="" hd_index="" rest body op j
-  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 opaque_soft=0 paren_kinds="" paren_kind soft_ok=0 tok_head bt_open=0 bt_assign=0 seg_word
+  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 opaque_soft=0 paren_kinds="" paren_kind soft_ok=0 tok_head bt_open=0 bt_assign=0 seg_word glue_pending=0 asg_now=0 paren_asg="" pa
   local -a seg=()
   _GC_SEGMENTS=()
   _GC_STDIN=()
@@ -87,6 +87,8 @@ _gc_tokenize() {
       else
         tok=${tok//$'\n'/$'\x1e'}
         tok=${tok//$GIT_CALL_SEP/}
+        # 代入の値の中の置換の直後に続いた語(x=$(date).json)は代入の値の続きなので、コマンドに見えないよう代入の形にする
+        if [ "$glue_pending" -eq 1 ]; then tok="_g=$tok"; glue_pending=0; fi
         seg+=("$tok")
         # 置換の後ろに語が続く(x=$(date) echo hi | ...)なら、パイプ前段はその語のコマンドなので再現できる
         if [ "$opaque_soft" -eq 1 ]; then pipe_opaque=0; opaque_soft=0; fi
@@ -97,6 +99,7 @@ _gc_tokenize() {
   }
   _gc_flush_seg() {
     _gc_flush_tok
+    glue_pending=0
     if [ "${#seg[@]}" -gt 0 ] || [ "$seg_has_hd" -eq 1 ]; then
       local joined="" IFS=$GIT_CALL_SEP
       if [ "${#seg[@]}" -gt 0 ]; then joined="${seg[*]}"; fi
@@ -166,6 +169,12 @@ _gc_tokenize() {
         fi
         ;;
       '>' | '<')
+        if [ "$next" = "(" ] && [ "$intok" -eq 1 ] && [[ "$tok" == *= ]]; then
+          # x=<(cmd) の <( は、代入の値の中のプロセス置換。語を分けずに ( の処理へ渡す
+          tok+="$c"
+          i=$((i + 1))
+          continue
+        fi
         if [ "$intok" -eq 1 ] && [[ "$tok" =~ ^[0-9]+$ ]]; then tok=""; intok=0; else _gc_flush_tok; fi
         j=$((i + 1))
         while [ "$j" -lt "$n" ]; do
@@ -220,13 +229,19 @@ _gc_tokenize() {
             done
           fi
         fi
-        # バッククォートの置換も、直前までが代入だけなら、閉じの直後に語が続く形を止める
-        if [ "$c" = '`' ] && [ "$bt_open" -eq 0 ]; then
-          bt_assign=0
-          if [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
-            bt_assign=1
+        # 代入の前置(env / sudo などのラッパーと、その後ろの代入を含む)の中の置換かどうか。
+        # 置換の閉じの直後に語が続く形は、その語が代入の値の続きになる(x=$(true)echo git push の git がコマンド)
+        asg_now=0
+        if { [ "$c" = "(" ] && [ "$i" -gt 0 ] && [[ "${s:i-1:1}" == [\$\<\>] ]]; } || { [ "$c" = '`' ] && [ "$bt_open" -eq 0 ]; }; then
+          tok_head=$tok
+          if [ "$c" = "(" ]; then tok_head=${tok%?}; fi
+          if [[ "$tok_head" =~ ^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?[+]?= ]] || [ "$glue_pending" -eq 1 ]; then
+            asg_now=1
             for seg_word in ${seg[@]+"${seg[@]}"}; do
-              if ! [[ "$seg_word" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then bt_assign=0; break; fi
+              case "$seg_word" in
+                env | sudo | doas | nice | nohup | command | exec | time | builtin | -* | _g=*) ;;
+                *) if ! [[ "$seg_word" =~ ^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?[+]?= ]]; then asg_now=0; break; fi ;;
+              esac
             done
           fi
         fi
@@ -244,6 +259,7 @@ _gc_tokenize() {
         elif [ "$c" = "(" ]; then
           prev=""
           if [ "$i" -gt 0 ]; then prev=${s:i-1:1}; fi
+          paren_asg="${paren_asg}${asg_now}"
           case "$prev" in
             '$') if [ "$soft_ok" -eq 1 ]; then paren_kinds="${paren_kinds}s"; else paren_kinds="${paren_kinds}t"; fi ;;
             '<' | '>') paren_kinds="${paren_kinds}t" ;;
@@ -254,18 +270,21 @@ _gc_tokenize() {
           # サブシェル ( ... ) の後ろ(リダイレクトを挟んでもよい)から単独の | までは、パイプ前段の中身を再現できない。
           # $( ... ) と <( ... ) は置換なので、代入の前置(x=$(date) cmd | ...)などを誤って止めない
           paren_kind=""
+          pa=0
           if [ -n "$paren_kinds" ]; then paren_kind=${paren_kinds: -1}; paren_kinds=${paren_kinds%?}; fi
+          if [ -n "$paren_asg" ]; then pa=${paren_asg: -1}; paren_asg=${paren_asg%?}; fi
           pipe_opaque=1
           if [ "$paren_kind" = "s" ]; then
             opaque_soft=1
-            # 代入の前置の置換の直後に空白なしで語が続く形(x=$(true)echo git push ...)は、その語が代入の値の続きで、
-            # 本当のコマンドは次の語になる。トークナイザの読みと食い違うので止める
-            case "$next" in
-              '' | ' ' | $'\t' | $'\n' | ';' | '|' | '&' | ')' | '<' | '>') ;;
-              *) GIT_PARSE_ABORT=1 ;;
-            esac
+            :
           else
             opaque_soft=0
+          fi
+          if [ "$pa" -eq 1 ]; then
+            case "$next" in
+              '' | ' ' | $'\t' | $'\n' | ';' | '|' | '&' | ')' | '<' | '>') ;;
+              *) glue_pending=1 ;;
+            esac
           fi
         elif [ "$c" = '`' ]; then
           # バッククォートの置換。閉じの後ろから単独の | までは、前段の中身を再現できない
@@ -275,10 +294,11 @@ _gc_tokenize() {
             if [ "$bt_assign" -eq 1 ]; then
               case "$next" in
                 '' | ' ' | $'\t' | $'\n' | ';' | '|' | '&' | ')' | '<' | '>') ;;
-                *) GIT_PARSE_ABORT=1 ;;
+                *) glue_pending=1 ;;
               esac
             fi
           else
+            bt_assign=$asg_now
             bt_open=1
             pipe_opaque=0
           fi
@@ -643,6 +663,16 @@ _gc_collect() {
     if [ "$seg_override" -eq 1 ]; then _GC_HOME_INHERIT=1; fi
     # コマンドを伴わない代入(HOME=/x;)は、HOME が常に export されているので、以降のすべてのコマンドに効く
     if [ "$k" -ge "$nt" ] && [ "$seg_override" -eq 1 ]; then GIT_HOOKS_OVERRIDE=1; fi
+    # 構文上の代入ではなく、組み込みコマンドや for で HOME / XDG_CONFIG_HOME(や、それを指す名前参照)を書き換える形も同様
+    if [ "$k" -lt "$nt" ]; then
+      case "${toks[k]}" in
+        read | printf | mapfile | readarray | getopts | declare | local | typeset | export | for | select)
+          for t in "${toks[@]:k+1}"; do
+            case "${t#*=}" in HOME | XDG_CONFIG_HOME) GIT_HOOKS_OVERRIDE=1 ;; esac
+            case "$t" in HOME | XDG_CONFIG_HOME | HOME=* | XDG_CONFIG_HOME=*) GIT_HOOKS_OVERRIDE=1 ;; esac
+          done ;;
+      esac
+    fi
 
     # xargs が前段(単純な echo / 引数なしの cat。cat は透過なのでさらに前段へ)や here-string / heredoc の内容を、
     # 引数にして実行するコマンドを組み立てて検査する(-I / -i / --replace は 1 行 = 1 回)。
@@ -672,7 +702,8 @@ _gc_collect() {
                 *) break ;;
               esac
             done
-            if [[ "${toks[m]-}" == *"$xargs_ph"* ]] || _gc_is_hooked_subcommand "${toks[m]-}"; then :; else xargs_unknown_risky=0; fi
+            # サブコマンドが無い(前段から渡される)場合は、hook 対象かどうか分からないので止める側に倒す
+            if [ "$m" -ge "$nt" ] || [[ "${toks[m]-}" == *"$xargs_ph"* ]] || _gc_is_hooked_subcommand "${toks[m]-}"; then :; else xargs_unknown_risky=0; fi
           fi ;;
       esac
       if [ "${pipeds[cur_no]-0}" != 0 ] && [ "$cur_no" -gt 0 ]; then
