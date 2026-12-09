@@ -22,7 +22,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   if [ "$remote_sha" = "$ZERO" ]; then continue; fi
   # リモートの先頭が、push する履歴の祖先でなければ、履歴の書き換え(force push)
   if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
-    echo "[pre-push] 保護ブランチ ${remote_ref#refs/heads/} への force push(履歴の書き換え)は禁止です。" >&2
+    echo "[pre-push] 保護ブランチ ${remote_ref#refs/heads/} への force push(履歴の書き換え)は禁止です。リモートの履歴を取り込んでいない場合も止まるので、先に git fetch してください。" >&2
     exit 1
   fi
 done

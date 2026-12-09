@@ -32,6 +32,9 @@ RAW_LOWER=$(printf '%s' "$CMD" | tr 'A-Z' 'a-z')
 if printf '%s' "$RAW_LOWER" | grep -Eq '(^|[[:space:]])-c[[:space:]]*["'"'"']?core\.hookspath'; then
   block "git -c core.hooksPath による hook の無効化は禁止です。"
 fi
+if printf '%s' "$RAW_LOWER" | grep -Eq '(^|[[:space:]])--config-env[[:space:]=]*["'"'"']?core\.hookspath'; then
+  block "git --config-env による core.hooksPath の差し替えは禁止です。"
+fi
 if printf '%s' "$RAW_LOWER" | grep -Eq 'git_config_(key_[0-9]+|parameters)=["'"'"']?[^[:space:]]*hookspath'; then
   block "GIT_CONFIG_* による core.hooksPath の差し替えは禁止です。"
 fi
@@ -42,7 +45,7 @@ while IFS= read -r seg; do
   printf '%s' "$seg" | grep -Eq '(^|[[:space:]/])git([[:space:]]|$)' || continue
 
   # --no-verify(省略形 --no-v 以降)。引数の位置を問わず、git のどのサブコマンドでも止める
-  if printf '%s' "$seg" | grep -Eiq '(^|[[:space:]])--no-v[a-z-]*'; then
+  if printf '%s' "$seg" | grep -Eiq '(^|[[:space:]])--no-v(e|er|eri|erif|erify)?([[:space:]=]|$)'; then
     block "--no-verify による検証 hook の回避は禁止です。"
   fi
   # git commit の -n(--no-verify の短縮形)。-nm や -anm のように他のフラグと結合した形も止める
@@ -50,10 +53,18 @@ while IFS= read -r seg; do
     printf '%s' "$seg" | grep -Eq '[[:space:]]-[A-Za-mo-z]*n[A-Za-z]*([[:space:]]|$)'; then
     block "git commit -n(--no-verify)による検証 hook の回避は禁止です。"
   fi
-  # git config による core.hooksPath の書き換え(読み取りと --unset は許可)
+  # git config による core.hooksPath の変更(値の設定・削除)。読み取り(--get / --list / 値なしの照会)だけ許可する。
+  # --unset は、.githooks を無効化して既定の hooksPath に戻すので許可しない
   if printf '%s' "$seg" | grep -Eiq '[[:space:]]config([[:space:]]|$)' && printf '%s' "$seg" | grep -Eiq 'hookspath'; then
-    if ! printf '%s' "$seg" | grep -Eq '[[:space:]](--get|--get-all|--get-regexp|--list|-l|--unset|--unset-all|get|list|unset)([[:space:]]|$)'; then
-      block "git config による core.hooksPath の書き換えは禁止です。"
+    if printf '%s' "$seg" | grep -Eq '[[:space:]](--unset|--unset-all|--replace-all|--add|unset|set)([[:space:]]|$)'; then
+      block "git config による core.hooksPath の変更・削除は禁止です。"
+    fi
+    if ! printf '%s' "$seg" | grep -Eq '[[:space:]](--get|--get-all|--get-regexp|--list|-l|get|list)([[:space:]]|$)'; then
+      # 値を渡していない照会(git config core.hooksPath)は許可。config の後ろの、-で始まらない語が 2 つ以上なら値の設定
+      positional=$(printf '%s' "${seg#*config}" | tr -s '[:space:]' '\n' | { grep -Ev '^(-.*)?$' || true; } | wc -l | tr -d ' ')
+      if [ "$positional" -ge 2 ]; then
+        block "git config による core.hooksPath の書き換えは禁止です。"
+      fi
     fi
   fi
 done < <(printf '%s\n' "$STRIPPED" | tr ';&|' '\n\n\n')

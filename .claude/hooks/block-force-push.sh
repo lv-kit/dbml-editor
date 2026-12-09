@@ -46,6 +46,14 @@ while IFS= read -r seg; do
   forced=0
   if printf '%s' "$seg" | grep -Eq '[[:space:]](--force(-with-lease|-if-includes)?(=[^[:space:]]*)?|-[A-Za-eg-z]*f[A-Za-z]*)([[:space:]]|$)'; then forced=1; fi
 
+  # --all / --branches の force は、ローカルの保護ブランチでリモートを上書きし得るので止める
+  if [ "$forced" -eq 1 ] && printf '%s' "$seg" | grep -Eq '[[:space:]](--all|--branches)([[:space:]]|$)'; then
+    block "git push --all / --branches の force は禁止です。"
+  fi
+
+  # push オプションの値(-o ci.skip / --push-option x)は、refspec ではないので除く
+  seg=$(printf '%s' "$seg" | sed -E 's/[[:space:]](-o|--push-option)[[:space:]]+[^[:space:]]+/ /g')
+
   # 保護ブランチの名前が refspec に現れる: main / +main / HEAD:main / refs/heads/main / heads/main / :main
   # feature/main のように、前に別のパス要素が付くものは対象外
   names=0
@@ -67,7 +75,10 @@ while IFS= read -r seg; do
   # ブランチ名を省略した force push は、現在のブランチが保護ブランチなら止める
   # (push の後ろの、-で始まらない語がリモート名だけのとき。ブランチを明示していれば、そのブランチで判定する)
   positional=$(printf '%s' "${seg#*push}" | tr -s '[:space:]' '\n' | { grep -Ev '^(-.*)?$' || true; } | wc -l | tr -d ' ')
-  if [ "$forced" -eq 1 ] && [ "$names" -eq 0 ] && [ "$positional" -le 1 ]; then
+  # HEAD / @ は現在のブランチを指す
+  head_ref=0
+  if printf '%s' "$seg" | grep -Eq '(^|[[:space:]+])(HEAD|@)([[:space:]]|$)'; then head_ref=1; fi
+  if { [ "$forced" -eq 1 ] || [ "$plus" -eq 1 ]; } && [ "$names" -eq 0 ] && { [ "$positional" -le 1 ] || [ "$head_ref" -eq 1 ]; }; then
     current=$(git -C "$BASE_DIR" branch --show-current 2>/dev/null || true)
     case "$current" in
       main | master | develop) block "現在のブランチ($current)への force push は禁止です。" ;;

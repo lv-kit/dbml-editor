@@ -47,7 +47,7 @@ FAKE_PNPM_RC=1 try_commit "$R" 1 0 "web / dbml-studio の変更が無ければ�
 R=$(new_repo c2)
 echo 'a' > "$R/web/a.ts"; git -C "$R" add -A
 FAKE_PNPM_RC=0 try_commit "$R" 0 0 "web の変更で prettier --check が通れば成功"
-grep -q 'prettier --check' "$FAKE_PNPM_LOG" && grep -q '/web|exec prettier --check a.ts' "$FAKE_PNPM_LOG" && PASS=$((PASS + 1)) || { FAIL=$((FAIL + 1)); echo "FAIL: web/a.ts を prettier --check に渡していない" >&2; }
+grep -q 'prettier --check' "$FAKE_PNPM_LOG" && grep -q '/web|exec prettier --check ./a.ts' "$FAKE_PNPM_LOG" && PASS=$((PASS + 1)) || { FAIL=$((FAIL + 1)); echo "FAIL: web/a.ts を prettier --check に渡していない" >&2; }
 
 R=$(new_repo c3)
 echo 'a' > "$R/web/a.ts"; git -C "$R" add -A
@@ -73,6 +73,35 @@ R=$(new_repo c7)
 echo a > "$R/web/a.ts"; git -C "$R" add -A; git -C "$R" -c core.hooksPath=/dev/null commit -q -m seed
 git -C "$R" rm -q web/a.ts
 FAKE_PNPM_RC=1 try_commit "$R" 1 0 "削除だけなら web の検査を呼ばない"
+
+# レビュー指摘: prettier が解析できない拡張子は渡さない
+R=$(new_repo c8)
+mkdir -p "$R/web/migrations"
+echo 'select 1;' > "$R/web/migrations/0007_x.sql"; echo 'x' > "$R/web/Dockerfile"; echo 'a' > "$R/web/b.ts"
+git -C "$R" add -A
+FAKE_PNPM_RC=0 try_commit "$R" 0 0 "拡張子が対象外のファイルがあっても通る"
+if grep -q 'sql\|Dockerfile' "$FAKE_PNPM_LOG"; then FAIL=$((FAIL + 1)); echo "FAIL: .sql / Dockerfile を prettier に渡した" >&2; else PASS=$((PASS + 1)); fi
+grep -q 'b.ts' "$FAKE_PNPM_LOG" && PASS=$((PASS + 1)) || { FAIL=$((FAIL + 1)); echo "FAIL: b.ts を prettier に渡していない" >&2; }
+
+R=$(new_repo c9)
+mkdir -p "$R/web"
+echo 'a' > "$R/web/Dockerfile"
+git -C "$R" add -A
+FAKE_PNPM_RC=1 try_commit "$R" 1 0 "対象の拡張子が無ければ prettier を呼ばない(失敗する pnpm でも通る)"
+
+# 先頭が - のファイル名は、オプションとして渡さない
+R=$(new_repo c10)
+echo 'a' > "$R/web/--help.ts"
+git -C "$R" add -A
+FAKE_PNPM_RC=0 try_commit "$R" 0 0 "先頭が - のファイル名でもコミットできる"
+grep -q -- '--check ./--help.ts' "$FAKE_PNPM_LOG" && PASS=$((PASS + 1)) || { FAIL=$((FAIL + 1)); echo "FAIL: ./ を前置きしていない" >&2; }
+
+# dbml-studio は、svelte-check の対象外(Rust など)だけの変更では実行しない
+R=$(new_repo c11)
+mkdir -p "$R/dbml-studio/src-tauri/src"
+echo 'fn main(){}' > "$R/dbml-studio/src-tauri/src/main.rs"
+git -C "$R" add -A
+FAKE_PNPM_RC=1 try_commit "$R" 1 0 "dbml-studio の Rust だけの変更では pnpm run check を呼ばない"
 
 # --- pre-push ---
 new_remote() { # <名前>: main を持つ bare リモートと、それを origin にしたクローンを作る

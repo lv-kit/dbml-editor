@@ -44,6 +44,19 @@ HOOK_CWD="$REPO/on-main" check $H 2 'git push --force origin'
 HOOK_CWD="$REPO/on-feature" check $H 0 'git push -f'
 HOOK_CWD="$REPO/on-feature" check $H 0 'git push --force origin'
 
+# レビュー指摘: HEAD / @ 指定、--all、push オプションの値
+HOOK_CWD="$REPO/on-main" check $H 2 'git push -f origin HEAD'
+HOOK_CWD="$REPO/on-main" check $H 2 'git push --force-with-lease origin HEAD'
+HOOK_CWD="$REPO/on-main" check $H 2 'git push origin +HEAD'
+HOOK_CWD="$REPO/on-main" check $H 2 'git push -f origin @'
+HOOK_CWD="$REPO/on-main" check $H 2 'git push -o ci.skip -f origin'
+HOOK_CWD="$REPO/on-feature" check $H 0 'git push -f origin HEAD'
+HOOK_CWD="$REPO/on-feature" check $H 0 'git push -o ci.skip -f origin'
+HOOK_CWD="$REPO/on-feature" check $H 2 'git push --all -f origin'
+HOOK_CWD="$REPO/on-feature" check $H 2 'git push --force --all origin'
+HOOK_CWD="$REPO/on-feature" check $H 2 'git push --branches --force origin'
+HOOK_CWD="$REPO/on-feature" check $H 0 'git push --all origin'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"

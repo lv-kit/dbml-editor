@@ -27,7 +27,7 @@
 |---|---|
 | `block-no-verify` | `git commit --no-verify` をブロック |
 | `block-force-push` | `main` への force push をブロック |
-| `.githooks/pre-commit` | git 自体が実行する。コミット前に lint/型検査を実行し、失敗ならコミット中止 |
+| `.githooks/pre-commit` | git 自体が実行する。コミット前に、ステージ済みの `web/`（prettier --check）と `dbml-studio/`（pnpm run check）を検査し、失敗ならコミット中止 |
 | `.githooks/pre-push` | git 自体が実行する。保護ブランチへの履歴の書き換えと削除を拒否 |
 
 詳細な hook 一覧は `.claude/README.md`。

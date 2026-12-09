@@ -43,6 +43,19 @@ check $H 0 'git config --get core.hooksPath'
 check $H 0 'git log -n 3'
 check $H 0 'git diff -n'
 
+# レビュー指摘: hooksPath を戻す・差し替える直接の形
+check $H 2 'git config --unset core.hooksPath && git commit -m x'
+check $H 2 'git config --unset-all core.hooksPath'
+check $H 2 'git config --global --unset core.hooksPath'
+check $H 2 'git --config-env=core.hooksPath=HOME commit -m x'
+check $H 2 'git --config-env core.hooksPath=HOME commit -m x'
+check $H 2 'git config core.hooksPath .git/hooks'
+check $H 0 'git config core.hooksPath'
+check $H 0 'git config --type=path core.hooksPath'
+check $H 0 'git config --get core.hooksPath'
+check $H 0 'git commit --no-verbose'
+check $H 2 'git commit --no-verify=1 -m x'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"

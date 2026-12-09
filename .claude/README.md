@@ -35,15 +35,15 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 防御は 3 層に分ける。コマンド文字列を解釈して迂回を追う方式は、シェルの文法が組み合わせ爆発するため収束しないので採用しない。
 
 1. **GitHub の branch protection**（リポジトリ設定。`main` の force push 禁止・削除禁止・PR 必須）。コード外の設定で、管理者が行う
-2. **`.githooks/`**: git 自体が実行するので、Claude Code・Codex など、どのツールから実行しても効く。`core.hooksPath` は SessionStart の `setup-git-hooks` が `.githooks` に固定する（手動なら `git config core.hooksPath .githooks`）
-   - pre-commit: ステージ済みの変更だけを検査する。`web/` は `prettier --check`、`dbml-studio/` は `pnpm run check`。失敗するとコミットを止める
+2. **`.githooks/`**: git 自体が実行するので、Claude Code・Codex など、どのツールから実行しても効く。`core.hooksPath` は SessionStart の `setup-git-hooks` が `.githooks` に固定する（手動で設定するときは、PreToolUse の block-no-verify が `core.hooksPath` の書き換えを拒否するので、Claude Code の Bash ではなく自分のターミナルで `git config core.hooksPath .githooks` を実行する）。`.githooks` はセッション開始時に自動で実行対象になるため、PR レビューでは `.githooks/` の変更を、コードの実行面として扱う。ローカルの `core.hooksPath` は毎セッション `.githooks` に戻す。グローバルの `core.hooksPath` や `.git/hooks` の hook を使っている場合、このリポジトリではそれらが実行されなくなる
+   - pre-commit: ステージ済みの変更だけを検査する。`web/` の `.ts` / `.js` / `.svelte` / `.json` / `.css` / `.md` は `prettier --check`（先頭が `-` のパスはオプションとして解釈されないよう `./` を前置きする）、`dbml-studio/` の `.ts` / `.js` / `.svelte` を含むときは `pnpm run check`。それ以外の拡張子（`.sql` や `Dockerfile` など）と Rust は検査しない。pnpm や `node_modules` が無い環境では、失敗してコミットを止める（先に `pnpm install` を実行する）
    - pre-push: `main` / `master` / `develop` への push のうち、履歴の書き換え（non-fast-forward）と削除を拒否する
 3. **Claude Code の PreToolUse hook**: 引用符の中身を除き、`;` `&` `|` と改行で区切った `git` の呼び出し 1 つごとに、正規表現で判定するだけ。事故と明白な誤操作を止める層で、迂回は防がない
 
 ブロック系 hook の判定:
 
-- block-no-verify: `--no-verify`（省略形 `--no-v` 以降を含む）、`git commit` の `-n`（`-nm` など結合フラグを含む）、`-c` 指定や `GIT_CONFIG_KEY_n` / `GIT_CONFIG_PARAMETERS` による `core.hooksPath` の差し替え、`git config` による `core.hooksPath` の書き換え（`--get` / `--list` / `--unset` は許可）を拒否する。`git commit -m "fix -n"` のように引用符の中にある文字列、`git push -n`（dry-run）、`git log -n 3` は拒否しない
-- block-force-push: `main` / `master` / `develop` への force（`-f` / `--force` / `--force-with-lease` / 結合フラグ）、`+refspec`、`--mirror`、削除（`--delete` / `:main`）を拒否する。ブランチ名を省略した force push は、現在のブランチが保護ブランチなら拒否する。`feature/main` のようなブランチ名は保護対象にしない。`git push -n` は検査しない
+- block-no-verify: `--no-verify`（省略形 `--no-v` 以降を含む）、`git commit` の `-n`（`-nm` など結合フラグを含む）、`-c` 指定や `GIT_CONFIG_KEY_n` / `GIT_CONFIG_PARAMETERS` による `core.hooksPath` の差し替え、`--config-env` による差し替え、`git config` による `core.hooksPath` の設定・削除（`--unset` を含む。読み取りの `--get` / `--list` / 値なしの照会は許可）を拒否する。`git commit -m "fix -n"` のように引用符の中にある文字列、`git push -n`（dry-run）、`git log -n 3` は拒否しない
+- block-force-push: `main` / `master` / `develop` への force（`-f` / `--force` / `--force-with-lease` / 結合フラグ）、`+refspec`、`--mirror`、`--all` / `--branches` の force、削除（`--delete` / `:main`）を拒否する。ブランチ名を省略した force push と、`HEAD` / `@` を指定した force push は、現在のブランチが保護ブランチなら拒否する（`-o` / `--push-option` の値は refspec として数えない）。`feature/main` のようなブランチ名は保護対象にしない。`git push -n` は検査しない
 - detect-secrets: 行ではなく値単位で判定する。引用符付き・バッククォート・クォート無しの `.env` 形式を検出し、環境変数参照（`process.env`、CI の `secrets.*` / `vars.*` など）、`<...>` や `your-*` などのプレースホルダ、UI ラベル（空白・非 ASCII・先頭大文字の 1 語）の値は許可する。出力に値は表示しない。`.env` 形式の値は、空白の直前の `#` だけをコメントとして扱う。CI の `secrets.*` などの参照は、識別子らしい名前だけを許可する（16 文字以上の 16 進文字列は実値として検出する）。対象外は `.env.example`、Markdown（`.md` / `.mdx`）、プロジェクト直下の `.claude/hooks/tests/**`（fixture にダミー値を含むため。`..` を含むパスと、任意位置の同名ディレクトリは除外しない）。
 
 いずれも、変数展開・エイリアス・別のインタプリタ経由の迂回までは追わない（ガードレール用途）。ブロック系 hook は、jq 未導入・入力 JSON 不正・予期しない異常終了のとき exit 2 で拒否する（fail-closed）。
@@ -60,6 +60,8 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 
 - 引用符の外に、`--no-verify` や `core.hooksPath` を含む文字列を書いたとき（`echo --no-verify` は許可、`git log --grep=--no-verify` は拒否）。引用符の中は見ないが、`-c` の値と `GIT_CONFIG_*` だけは引用符の中も見るため、コミットメッセージなどの引用符の中にそのまま書いた `-c core.hooksPath` も拒否する
 - 引用符の中身を除くので、複数行にまたがる引用符の途中に区切り文字があるコマンドは、区切りの位置がずれることがある
+- `git push -f origin "main"` のように、ブランチ名を引用符で囲んだ force push は、ブランチ名を認識できない（現在のブランチが保護ブランチなら拒否する。そうでなければ pre-push と branch protection が止める）
+- `git commit -m x -- -n`（pathspec）や `echo git commit -n` のように、実際には検証 hook を飛ばさない形でも、`-n` を拒否することがある
 
 `secret-scan.awk` の許可条件（誤検知を減らすための設計判断で、見逃しを許容している）:
 

@@ -14,15 +14,17 @@ web_files=()
 studio=0
 while IFS= read -r -d '' path; do
   case "$path" in
-    web/*) web_files+=("${path#web/}") ;;
-    dbml-studio/*) studio=1 ;;
+    # prettier が解析できる拡張子だけを渡す(.sql や Dockerfile は No parser で失敗する)。
+    # 先頭が - のパスがオプションとして解釈されないよう、./ を前置きする
+    web/*.ts | web/*.js | web/*.svelte | web/*.json | web/*.css | web/*.md) web_files+=("./${path#web/}") ;;
+    dbml-studio/*.ts | dbml-studio/*.js | dbml-studio/*.svelte) studio=1 ;;
   esac
 done < <(git diff --cached --name-only --diff-filter=ACMR -z)
 
 if [ "${#web_files[@]}" -gt 0 ]; then
   echo "[pre-commit] web/: prettier --check (${#web_files[@]} files)" >&2
   (cd web && pnpm exec prettier --check "${web_files[@]}") || {
-    echo "[pre-commit] prettier --check に失敗しました。pnpm exec prettier --write で整形してからコミットしてください。" >&2
+    echo "[pre-commit] prettier --check に失敗しました。整形が必要なら pnpm exec prettier --write で整形してください。pnpm や web/node_modules が無い場合は、先に pnpm install を実行してください。" >&2
     exit 1
   }
 fi
