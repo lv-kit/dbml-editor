@@ -433,6 +433,13 @@ check $H 2 $'x=<(case a in a) :;; esac)echo git commit -n'
 check $H 0 $'case a in a) echo;; esac # note'
 check $H 0 $'x=$(case a in a) echo y;; esac); git status'
 
+# 第11周: ) の直後の fd 番号付きリダイレクトは止めない
+check $H 0 $'(cd web && npm test)2>&1 && git commit -m "fix case handling"'
+check $H 0 $'(cd web && npm test)2>&1 | tail -5 && git commit -m "fix case handling"'
+check $H 0 $'(cd web && npm test)2>/dev/null; case x in x) :;; esac'
+check $H 2 $'x=$(case a in a) :;; esac)2>/dev/null git commit -n -m x'
+check $H 2 $'x=$(case a in a) :;; esac)1git commit -n -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

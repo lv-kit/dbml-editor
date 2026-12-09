@@ -290,6 +290,13 @@ _gc_tokenize() {
             # case を含む入力で、直後に区切りでない文字が続く(esac)echo git ... のように、閉じの後ろの語が代入の値の続きになる)形は、前置の判定ができないので止める
             case "$next" in
               '' | ' ' | $'\t' | $'\n' | ';' | '|' | '&' | ')' | '<' | '>') ;;
+              [0-9]*)
+                # ) の直後の 2>&1 のような fd 番号付きリダイレクトは、区切りとして扱う
+                rest=${s:i+1}
+                if [[ "$rest" =~ ^[0-9]+[\<\>] ]]; then :; else
+                  s_nc=${s//$'\\\n'/}
+                  if [[ "$s_nc" =~ (^|[^A-Za-z0-9_])case[^A-Za-z0-9_] ]]; then GIT_PARSE_ABORT=1; fi
+                fi ;;
               *)
                 s_nc=${s//$'\\\n'/}
                 if [[ "$s_nc" =~ (^|[^A-Za-z0-9_])case[^A-Za-z0-9_] ]]; then GIT_PARSE_ABORT=1; fi ;;

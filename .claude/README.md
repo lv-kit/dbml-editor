@@ -71,7 +71,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 - 前段を再現できないパイプの先の `xargs git commit`（`git ls-files | xargs git commit` など。`xargs git add` などは止めない）
 - `HOME` / `XDG_CONFIG_HOME` を書き換える組み込みコマンドの検査は、引数に名前があるかだけを見る（`printf 'HOME=%s' "$HOME"; git commit`、`printf '%s\n' HOME; git commit`、`for x in HOME; do ...; done; git commit` なども拒否する）
 - 引数の位置の代入風の語の中の置換の直後に語が続く形（`git commit -m $(true)x=$(true)y`。`make VAR=$(pwd)/x`、`echo x=$(true)y` のように、`git` を含まないコマンドも止まる）
-- `case` を含む入力で、対のない `)`（`case` パターンか置換の閉じ）の直後に `#` が続く形（`x=$(case a in a) echo;; esac)#c ...`、トップレベルの `case a in a)#c`）は、閉じの括弧を判別できないので拒否する。`case` を行継続で分けた形も同じ。`case` を含む入力で、`)` の直後に区切り以外が続く形（`x=$(case a in a) :;; esac)echo git commit ...`、`case $f in *.ts)echo x;; esac` のように空白のないパターンも）も拒否する
+- `case` を含む入力で、対のない `)`（`case` パターンか置換の閉じ）の直後に `#` が続く形（`x=$(case a in a) echo;; esac)#c ...`、トップレベルの `case a in a)#c`）は、閉じの括弧を判別できないので拒否する。`case` を行継続で分けた形も同じ。`case` を含む入力で、`)` の直後に区切り以外が続く形（`x=$(case a in a) :;; esac)echo git commit ...`、`case $f in *.ts)echo x;; esac` のように空白のないパターンも）も拒否する。算術式の `$(( (n+1)/2 ))` や extglob の `@(a|b)*` の閉じ括弧の直後も、`case` を含む入力では同じ扱いになる
 - 合計 40000 文字を超える展開（約 40K を超える `$(cat <<'EOF' ... EOF)` のコミットメッセージなど）
 
 `secret-scan.awk` の許可条件（誤検知を減らすための設計判断で、見逃しを許容している）:
