@@ -66,7 +66,7 @@ _gc_is_hookspath() {
 # 文字列をトークン化し、コマンド区切りごとの GIT_CALL_SEP 区切り文字列を _GC_SEGMENTS に入れる
 _gc_tokenize() {
   local s="$1" n=${#1} i=0 c next tok="" intok=0 redirect=0 hd_wait=0 hs_wait=0 heredocs="" hd_index="" rest body op j
-  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 opaque_soft=0 paren_kinds="" paren_kind soft_ok=0 tok_head bt_open=0 bt_assign=0 seg_word glue_pending=0 asg_now=0 paren_asg="" pa prefix_ok=1 sub_close=-2 prefix_stack="" bt_prefix=1
+  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 opaque_soft=0 paren_kinds="" paren_kind soft_ok=0 tok_head bt_open=0 bt_assign=0 seg_word glue_pending=0 asg_now=0 paren_asg="" pa prefix_ok=1 sub_close=-2 prefix_stack="" bt_prefix=1 s_nc
   local -a seg=()
   _GC_SEGMENTS=()
   _GC_STDIN=()
@@ -171,7 +171,10 @@ _gc_tokenize() {
           i=$((i + ${#body}))
         else
           # 置換の閉じの直後の # を語の文字として読む。case パターンの ) を閉じと取り違えている可能性があるので、case を含むなら止める
-          if [ "$sub_close" -eq $((i - 1)) ] && [[ "$s" =~ (^|[^A-Za-z0-9_])case[^A-Za-z0-9_] ]]; then GIT_PARSE_ABORT=1; fi
+          if [ "$sub_close" -eq $((i - 1)) ]; then
+            s_nc=${s//$'\\\n'/}
+            if [[ "$s_nc" =~ (^|[^A-Za-z0-9_])case[^A-Za-z0-9_] ]]; then GIT_PARSE_ABORT=1; fi
+          fi
           tok+="$c"
           i=$((i + 1))
         fi
@@ -281,7 +284,10 @@ _gc_tokenize() {
           paren_kind=""
           pa=0
           if [ -n "$paren_kinds" ]; then paren_kind=${paren_kinds: -1}; paren_kinds=${paren_kinds%?}
-          elif [[ "$s" == *'$('* ]] && [[ "$s" =~ (^|[^A-Za-z0-9_])case[^A-Za-z0-9_] ]]; then GIT_PARSE_ABORT=1; fi
+          else
+            # 対のない ) は、case パターンか、case を含む置換の閉じ。置換の閉じかもしれない位置として記録し、直後の # で判定する
+            sub_close=$i
+          fi
           if [ -n "$paren_asg" ]; then pa=${paren_asg: -1}; paren_asg=${paren_asg%?}; fi
           # $( ... ) / <( ... ) を閉じた直後の # は、語の途中なのでコメントではない
           if [ "$paren_kind" = s ] || [ "$paren_kind" = t ]; then

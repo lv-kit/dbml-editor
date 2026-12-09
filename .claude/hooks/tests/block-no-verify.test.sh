@@ -411,6 +411,17 @@ check $H 2 $'((1))# it\'s\ngit commit -n -m x'
 check $H 2 $'x=$( (true)# it\'s\ngit commit -n -m x)'
 check $H 2 $'x=$(a $(b))#c git commit -n -m x'
 
+# 第9周 B-2: $( を含む入力でも、トップレベルの case は止めない
+check $H 0 $'for f in $(ls); do case $f in *.ts) echo $f;; esac; done'
+check $H 0 $'y=$(date); case "$y" in *) git status;; esac'
+check $H 0 $'case "$(uname)" in Linux) git status;; esac'
+check $H 0 $'echo "$(git rev-parse HEAD)"; case a in a) :;; esac'
+check $H 0 $'x=$(case a in a) echo y;; esac); git status'
+# 第9周 B-1: case を行継続で分けても止める
+check $H 2 $'x=$(ca\\\nse a in a)# it\'s\ngit commit -n -m x;; esac)'
+check $H 2 $'x=$(ca\\\nse a in a) echo;; esac)#c git commit -n -m x'
+check $H 2 $'x=$(case a in a) echo;; esac)#c git commit -n -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

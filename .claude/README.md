@@ -71,7 +71,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 - 前段を再現できないパイプの先の `xargs git commit`（`git ls-files | xargs git commit` など。`xargs git add` などは止めない）
 - `HOME` / `XDG_CONFIG_HOME` を書き換える組み込みコマンドの検査は、引数に名前があるかだけを見る（`printf 'HOME=%s' "$HOME"; git commit`、`printf '%s\n' HOME; git commit`、`for x in HOME; do ...; done; git commit` なども拒否する）
 - 引数の位置の代入風の語の中の置換の直後に語が続く形（`git commit -m $(true)x=$(true)y`。`make VAR=$(pwd)/x`、`echo x=$(true)y` のように、`git` を含まないコマンドも止まる）
-- `$( ... )` の中の `case` と、置換の閉じの直後の `#` を併用する形は、閉じの括弧を判別できないので拒否する
+- `case` を含む入力で、対のない `)`（`case` パターンか置換の閉じ）の直後に `#` が続く形（`x=$(case a in a) echo;; esac)#c ...`、トップレベルの `case a in a)#c`）は、閉じの括弧を判別できないので拒否する。`case` を行継続で分けた形も同じ
 - 合計 40000 文字を超える展開（約 40K を超える `$(cat <<'EOF' ... EOF)` のコミットメッセージなど）
 
 `secret-scan.awk` の許可条件（誤検知を減らすための設計判断で、見逃しを許容している）:
