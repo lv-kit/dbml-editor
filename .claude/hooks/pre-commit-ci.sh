@@ -20,11 +20,22 @@ CMD=$(hook_input_field pre-commit-ci "$INPUT" '.tool_input.command // empty')
 
 git_calls_collect "$CMD"
 
+# git commit を含まないコマンド(git add 単体など)は検査対象外
+has_commit=0
+for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
+  git_call_fields "$call"
+  if [ "${GIT_FIELDS[1]-}" = commit ]; then has_commit=1; fi
+done
+[ "$has_commit" -eq 1 ] || exit 0
+
+# 相対パス(cd / git -C)は、Bash ツールの作業ディレクトリ(入力 JSON の cwd)を基準に解決する
 ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || echo .)}"
-cd "$ROOT" || { echo "[ブロック] プロジェクトディレクトリ '$ROOT' に移動できないため検査できません。" >&2; exit 2; }
+BASE_DIR=$(hook_input_field pre-commit-ci "$INPUT" '.cwd // empty')
+if [ -z "$BASE_DIR" ] || [ ! -d "$BASE_DIR" ]; then BASE_DIR=$ROOT; fi
+cd "$BASE_DIR" || { echo "[ブロック] 作業ディレクトリ '$BASE_DIR' に移動できないため検査できません。" >&2; exit 2; }
 
 WORKDIR=$(mktemp -d)
-trap 'rm -rf "$WORKDIR"' EXIT
+HOOK_CLEANUP_DIR=$WORKDIR
 
 # git commit で値を取るオプション(次のトークンは値)
 takes_value() {
@@ -33,6 +44,38 @@ takes_value() {
       return 0 ;;
   esac
   return 1
+}
+
+# --pathspec-from-file で指定されたファイルのパスを、pathspec_file_entries に追加する
+pathspec_file_entries=()
+# 標準入力・通常ファイル以外・読めないファイルは中身を取れないので 1 を返す(呼び出し側は追跡済みの変更すべてを対象にする)
+read_pathspec_file() { # <作業ディレクトリ> <ファイル> <nul 0|1>
+  local dir="$1" file="$2" nul="$3" entry resolved
+  case "$file" in - | /dev/stdin | /dev/fd/* | /proc/*) return 1 ;; esac
+  case "$file" in /*) resolved=$file ;; *) resolved="$dir/$file" ;; esac
+  [ -f "$resolved" ] && [ -r "$resolved" ] || return 1
+  if [ "$nul" -eq 1 ]; then
+    while IFS= read -r -d '' entry; do pathspec_file_entries+=("$(unquote_pathspec "$entry")"); done <"$resolved"
+  else
+    while IFS= read -r entry || [ -n "$entry" ]; do
+      if [ -n "$entry" ]; then pathspec_file_entries+=("$(unquote_pathspec "$entry")"); fi
+    done <"$resolved"
+  fi
+}
+
+# 行区切りの pathspec ファイルでは、特殊文字を含むパスが "..." で引用される
+unquote_pathspec() { # <エントリ>
+  local entry="$1" out
+  case "$entry" in
+    \"*\")
+      entry=${entry#\"}
+      entry=${entry%\"}
+      # git の C スタイルのエスケープ(\303\251 など)を戻す。% は書式として解釈させない
+      entry=${entry//%/%%}
+      if printf -v out -- "$entry" 2>/dev/null; then entry=$out; fi
+      ;;
+  esac
+  printf '%s' "$entry"
 }
 
 fail() {
@@ -65,8 +108,8 @@ collect_files() { # <作業ディレクトリ> <all 0|1> <pathspec...> : 結果�
 # 同じコマンド内の git add が追加するファイルを $WORKDIR/added に集める
 # (PreToolUse はコマンド全体の実行前に 1 回だけ動くため、add 済みのインデックスはまだ存在しない)
 collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
-  local dir=${GIT_FIELDS[0]} nfields=${#GIT_FIELDS[@]} idx=2 arg flags i ch
-  local all=0 tracked_only=0 dry_run=0 after_dashes=0 top
+  local dir=${GIT_FIELDS[0]} nfields=${#GIT_FIELDS[@]} idx=2 arg flags i ch entry
+  local all=0 tracked_only=0 dry_run=0 force=0 after_dashes=0 top pathspec_file="" pathspec_file_given=0 pathspec_nul=0
   local -a paths=()
   while [ "$idx" -lt "$nfields" ]; do
     arg=${GIT_FIELDS[idx]}
@@ -77,7 +120,11 @@ collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
       --all) all=1 ;;
       --update) tracked_only=1; all=1 ;;
       --dry-run) dry_run=1 ;;
-      --pathspec-from-file | --chmod) idx=$((idx + 1)) ;;
+      --force) force=1 ;;
+      --pathspec-file-nul) pathspec_nul=1 ;;
+      --pathspec-from-file=*) pathspec_file=${arg#*=}; pathspec_file_given=1 ;;
+      --pathspec-from-file) pathspec_file=${GIT_FIELDS[idx]-}; pathspec_file_given=1; idx=$((idx + 1)) ;;
+      --chmod) idx=$((idx + 1)) ;;
       --*) ;;
       -?*)
         flags=${arg#-}
@@ -87,6 +134,7 @@ collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
             A) all=1 ;;
             u) tracked_only=1; all=1 ;;
             n) dry_run=1 ;;
+            f) force=1 ;;
           esac
         done
         ;;
@@ -94,6 +142,11 @@ collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
     esac
   done
   [ "$dry_run" -eq 0 ] || return 0
+  if [ "$pathspec_file_given" -eq 1 ]; then
+    pathspec_file_entries=()
+    read_pathspec_file "$dir" "$pathspec_file" "$pathspec_nul" || all=1
+    for entry in ${pathspec_file_entries[@]+"${pathspec_file_entries[@]}"}; do paths+=("$entry"); done
+  fi
   [ "$all" -eq 1 ] || [ "${#paths[@]}" -gt 0 ] || return 0
   top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || return 0
   # pathspec 無しの -A / -u はリポジトリ全体が対象
@@ -102,6 +155,10 @@ collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
   git_paths "$WORKDIR/added" -C "$base" diff --name-only -z --diff-filter=ACMR -- ${paths[@]+"${paths[@]}"}
   if [ "$tracked_only" -eq 0 ]; then
     git_paths "$WORKDIR/added" -C "$base" ls-files -o --exclude-standard --full-name -z -- ${paths[@]+"${paths[@]}"}
+    # git add -f は .gitignore で無視されるファイルも追加する
+    if [ "$force" -eq 1 ] && [ "${#paths[@]}" -gt 0 ]; then
+      git_paths "$WORKDIR/added" -C "$base" ls-files -o -i --exclude-standard --full-name -z -- "${paths[@]}"
+    fi
   fi
 }
 
@@ -129,13 +186,16 @@ check_studio() { pnpm run check; }
 : >"$WORKDIR/added"
 for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
   git_call_fields "$call"
-  if [ "${GIT_FIELDS[1]-}" = add ]; then collect_added; continue; fi
+  case "${GIT_FIELDS[1]-}" in add | stage) collect_added; continue ;; esac
   [ "${GIT_FIELDS[1]-}" = commit ] || continue
 
   dir=${GIT_FIELDS[0]}
   nfields=${#GIT_FIELDS[@]}
   all=0
   after_dashes=0
+  pathspec_file=""
+  pathspec_file_given=0
+  pathspec_nul=0
   pathspecs=()
   idx=2
   while [ "$idx" -lt "$nfields" ]; do
@@ -145,6 +205,9 @@ for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
     case "$arg" in
       --) after_dashes=1 ;;
       --all) all=1 ;;
+      --pathspec-file-nul) pathspec_nul=1 ;;
+      --pathspec-from-file=*) pathspec_file=${arg#*=}; pathspec_file_given=1 ;;
+      --pathspec-from-file) pathspec_file=${GIT_FIELDS[idx]-}; pathspec_file_given=1; idx=$((idx + 1)) ;;
       --*)
         if [[ "$arg" != *=* ]] && takes_value "$arg"; then idx=$((idx + 1)); fi
         ;;
@@ -162,6 +225,12 @@ for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
       *) pathspecs+=("$arg") ;;
     esac
   done
+
+  if [ "$pathspec_file_given" -eq 1 ]; then
+    pathspec_file_entries=()
+    read_pathspec_file "$dir" "$pathspec_file" "$pathspec_nul" || all=1
+    for entry in ${pathspec_file_entries[@]+"${pathspec_file_entries[@]}"}; do pathspecs+=("$entry"); done
+  fi
 
   top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || continue
   : >"$WORKDIR/files"

@@ -121,6 +121,76 @@ git -C "$REPO" status --short | grep -q '^R' || { FAIL=$((FAIL + 1)); echo 'FAIL
 FAKE_PNPM_RC=1 check $H 2 'git commit -m x'
 expect_called "c.ts" "改名後のファイルが prettier に渡る"
 
+# 11. 入力 JSON の cwd を基準にする(セッションの cwd が web/ のとき cd ../dbml-studio が解決できる)
+reset_repo
+echo x >>"$REPO/dbml-studio/src/a.ts"
+HOOK_CWD="$REPO/web" FAKE_PNPM_RC=1 check $H 2 'cd ../dbml-studio && git commit -a -m x'
+expect_called "$REPO/dbml-studio|run check" "cwd 基準で dbml-studio が検査される"
+reset_repo
+echo x >>"$REPO/web/a.ts"
+HOOK_CWD="$REPO/web" FAKE_PNPM_RC=1 check $H 2 'git commit -a -m x'
+HOOK_CWD="$REPO/web" FAKE_PNPM_RC=1 check $H 2 'git add a.ts && git commit -m x'
+
+# 12. git stage / git add -f(無視ファイル) / --pathspec-from-file
+reset_repo
+echo x >>"$REPO/web/a.ts"
+FAKE_PNPM_RC=1 check $H 2 'git stage web/a.ts && git commit -m x'
+reset_repo
+printf 'web/ignored.ts\n' >"$REPO/.gitignore"
+echo x >"$REPO/web/ignored.ts"
+FAKE_PNPM_RC=1 check $H 2 'git add -f web/ignored.ts && git commit -m x'
+FAKE_PNPM_RC=1 check $H 0 'git add web/ignored.ts && git commit -m x'
+rm -f "$REPO/.gitignore" "$REPO/web/ignored.ts"
+reset_repo
+echo x >>"$REPO/web/a.ts"
+printf 'web/a.ts\n' >"$WORK/list.txt"
+FAKE_PNPM_RC=1 check $H 2 "git add --pathspec-from-file=$WORK/list.txt && git commit -m x"
+FAKE_PNPM_RC=1 check $H 2 "git add --pathspec-from-file $WORK/list.txt && git commit -m x"
+reset_repo
+echo x >>"$REPO/web/b.ts"
+printf 'web/b.ts\n' >"$WORK/list2.txt"
+FAKE_PNPM_RC=1 check $H 2 "git commit --pathspec-from-file=$WORK/list2.txt -m x"
+
+# 12b. 標準入力 / 引用符付きの --pathspec-from-file は、読めない・解釈できないので追跡済みの変更すべてを対象にする
+reset_repo
+echo x >>"$REPO/web/a.ts"
+FAKE_PNPM_RC=1 check $H 2 'echo web/a.ts | git commit --pathspec-from-file=- -m x'
+FAKE_PNPM_RC=1 check $H 2 $'git commit --pathspec-from-file=- -m x <<EOF\nweb/a.ts\nEOF'
+FAKE_PNPM_RC=1 check $H 2 'git commit --pathspec-from-file=/dev/stdin -m x <<< web/a.ts'
+FAKE_PNPM_RC=1 check $H 2 'echo web/a.ts | git add --pathspec-from-file=- && git commit -m x'
+printf '"web/a.ts"\n' >"$WORK/quoted.txt"
+FAKE_PNPM_RC=1 check $H 2 "git commit --pathspec-from-file=$WORK/quoted.txt -m x"
+FAKE_PNPM_RC=1 check $H 2 "git commit --pathspec-from-file=$WORK/not-exist.txt -m x"
+
+# 12c. C スタイルのエスケープ付きエントリ、プロセス置換、値が空の --pathspec-from-file
+reset_repo
+printf 'x\n' >"$REPO/web/$(printf '\303\251').ts"
+git -C "$REPO" add -A; git -C "$REPO" commit -q -m "add e-acute"
+echo y >>"$REPO/web/$(printf '\303\251').ts"
+printf '"web/\\303\\251.ts"\n' >"$WORK/escaped.txt"
+: >"$PNPM_LOG"
+FAKE_PNPM_RC=1 check $H 2 "git commit --pathspec-from-file=$WORK/escaped.txt -m x"
+expect_called "$(printf '\303\251').ts" "エスケープされたパスが復元されて prettier に渡る"
+reset_repo
+echo x >>"$REPO/web/a.ts"
+FAKE_PNPM_RC=1 check $H 2 'git commit --pathspec-from-file=<(echo web/a.ts) -m x'
+FAKE_PNPM_RC=1 check $H 2 'git commit --pathspec-from-file= -m x'
+
+# 13. git add だけ(commit なし)では検査も取得失敗のブロックもしない
+reset_repo
+FAKE_PNPM_RC=1 check $H 0 'git add /etc/passwd'
+FAKE_PNPM_RC=1 check $H 0 'git add -A'
+expect_not_called "." "commit の無い git add では pnpm を呼ばない"
+
+# 14. 予期しない異常終了(mktemp 失敗など)は rc=2 に変換する(fail-closed)
+CRASH_BIN="$WORK/crash-bin"
+mkdir -p "$CRASH_BIN"
+printf '#!/bin/bash\nexit 1\n' >"$CRASH_BIN/mktemp"
+chmod +x "$CRASH_BIN/mktemp"
+reset_repo
+echo x >>"$REPO/web/a.ts"; git -C "$REPO" add web/a.ts
+PATH="$CRASH_BIN:$PATH" check $H 2 'git commit -m x'
+
 check_fail_closed_without_jq $H
 
 finish

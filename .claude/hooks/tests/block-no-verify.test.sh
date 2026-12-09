@@ -55,6 +55,88 @@ check $H 0 $'echo $\'\\0\' ; git commit -m x'
 check $H 2 $'\'\' | bash; git commit -n -m x'
 check $H 2 $'"" | sh; git commit --no-verify -m x'
 
+# 環境変数・git config 経由の hooksPath 上書き
+check $H 2 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x'
+check $H 2 'env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hookspath GIT_CONFIG_VALUE_0=/dev/null git commit -m x'
+check $H 2 "GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\" git commit -m x"
+check $H 2 'git config core.hooksPath /dev/null && git commit -m x'
+check $H 2 'git config --local core.hooksPath /dev/null; git commit -m x'
+check $H 2 'git -C sub config core.hooksPath /dev/null && git commit -m x'
+check $H 0 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=a git commit -m x'
+check $H 0 'git config user.name a && git commit -m x'
+check $H 0 'git config --get core.hooksPath'
+check $H 0 'git config core.hooksPath .githooks'
+
+# 多段パイプ・printf 書式・$"..."・time -p・heredoc の行き先
+check $H 2 $'echo "git commit --no-verify -m x" | cat | bash'
+check $H 2 $'printf \'git commit -%s -m x\' n | bash'
+check $H 2 $'printf \'git commit \\x2dn -m x\' | bash'
+check $H 2 $'printf \'%s\\n\' \'git commit -n -m x\' | cat | sh'
+check $H 2 'git commit $"--no-verify" -m x'
+check $H 2 'bash -c $"git commit -n -m x"'
+check $H 2 'time -p git commit --no-verify -m x'
+check $H 2 $'>/dev/null <<EOF\nx\nEOF\nbash <<< "git commit -n -m x"'
+check $H 0 $'>/dev/null <<EOF\ngit commit -n -m x\nEOF\necho ok | bash'
+check $H 2 $'bash <<<\'\'; git commit -n -m x'
+check $H 2 $'$\'\' | bash; git commit -n -m x'
+
+# export / declare による GIT_CONFIG_* の代入、git 2.46 以降の git config get/unset/list
+check $H 2 'export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null; git commit -m x'
+check $H 2 'declare -x GIT_CONFIG_KEY_0=core.hooksPath; git commit -m x'
+check $H 2 $'export GIT_CONFIG_PARAMETERS="\'core.hooksPath=/dev/null\'"; git commit -m x'
+check $H 2 'typeset -x GIT_CONFIG_KEY_0=core.hookspath && git commit -m x'
+check $H 0 'export FOO=1; git commit -m x'
+check $H 0 'git config unset core.hooksPath && git commit -m x'
+check $H 0 'git config get core.hooksPath && git commit -m x'
+check $H 0 'git config list && git commit -m x'
+check $H 0 'git config --unset core.hooksPath && git commit -m x'
+check $H 2 $'command printf \'git commit -n -m x\' | bash'
+check_within $H 2 $'printf \'%50000d\' 1 | bash; git commit -n -m x' 3
+check_within $H 2 $'printf \'%*s\\ngit commit -n -m x\\n\' 0x8000000 y | bash' 3
+check_within $H 2 $'printf \'%*s\\ngit commit --no-verify -m x\\n\' +9999999 y | bash' 3
+
+# git config の値の位置にある get / list / unset は書き込み
+check $H 2 'git config core.hooksPath get && git commit -m x'
+check $H 2 'git config core.hooksPath list && git commit -m x'
+check $H 2 'git config core.hooksPath unset && git commit -m x'
+check $H 2 'git config set core.hooksPath /dev/null && git commit -m x'
+check $H 0 'git config get core.hooksPath && git commit -m x'
+
+# git config: --show-origin / --default があっても書き込みは書き込み
+check $H 2 'git config core.hooksPath x --show-origin && git commit -m x'
+check $H 2 'git config core.hooksPath --default && git commit -m x'
+check $H 0 'git config --list --show-origin && git commit -m x'
+# 値を取るオプション(-f / --file / --type など)の値は、最初の位置引数と数えない
+check $H 0 'git config -f .git/config get core.hooksPath && git commit -m x'
+check $H 0 'git config --file .git/config list && git commit -m x'
+check $H 2 'git config --type path core.hooksPath x && git commit -m x'
+check $H 2 'git config -f .git/config core.hooksPath x && git commit -m x'
+
+# printf の変換エラー・展開できない前段
+check $H 2 $'printf \'%*s x\\ngit commit --no-verify -m y\\n\' notanum | bash'
+check $H 2 $'printf \'cat <<-EOF\\n\\tx\\n\\tEOF\\ngit commit -n -m x\\n\' | bash'
+check $H 2 'command -p git commit --no-verify -m x'
+check $H 2 'sudo -E -u root git commit -n -m x'
+
+# git config --fixed-value は真偽フラグ(値を取らない)
+check $H 2 'git config --fixed-value core.hooksPath /dev/null x && git commit -m x'
+
+# シェルが標準入力・パイプから読む形
+check $H 2 $'echo \'git commit --no-verify -m x\' | bash /dev/stdin'
+check $H 2 $'echo \'git commit --no-verify -m x\' | bash -s arg'
+check $H 2 $'bash --rcfile /dev/null <<< \'git commit -n -m x\''
+check $H 2 $'echo \'git commit --no-verify -m x\' | bash -c bash'
+check $H 2 $'(echo \'git commit -n -m x\'; echo hi) | bash'
+check $H 2 'sudo -Eu root git commit -n -m x'
+check $H 2 $'env -S \'git commit --no-verify -m x\''
+
+# H1 / H3 / H5(block-no-verify 側)
+check $H 0 $'git log | bash -c \'grep hash\''
+check $H 0 $'git log | sh -c \'grep -c fish\''
+check $H 2 $'(echo \'git commit -n -m x\'; echo hi) 2>&1 | bash'
+check $H 2 $'(echo \'git commit -n -m x\'; echo hi) >/dev/stdout | sh'
+check $H 2 'exec -ca foo git commit -n -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'
