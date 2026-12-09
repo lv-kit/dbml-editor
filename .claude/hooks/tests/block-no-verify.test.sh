@@ -388,6 +388,19 @@ check $H 2 $'x=`true`#c git commit -n -m x'
 check $H 2 $'echo $(true)#c; git commit -n -m x'
 check $H 0 $'echo hi # git commit -n -m x'
 
+# 第7周: 行頭・サブシェル直後・case パターン直後の # は、これまでどおりコメント
+check $H 2 $'# it\'s a note\ngit commit -n -m x'
+check $H 2 $'(echo a)# it\'s done\ngit commit -n -m x'
+check $H 2 $'(true)# "q\ngit commit -n -m x'
+check $H 2 $'case a in a)# it\'s\ngit commit -n -m x;; esac'
+check $H 0 $'# git commit -n -m x'
+check $H 0 $'echo a # it\'s\necho b'
+
+# 第7周: 置換の中の語で、外側の前置代入を引数扱いにしない
+check $H 0 $'A=$(cat f) B=$(pwd)/x npm test'
+check $H 0 $'A=`cat f` B=$(pwd)/x npm test'
+check $H 2 $'A=$(cat f) B=$(true)echo git commit -n -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

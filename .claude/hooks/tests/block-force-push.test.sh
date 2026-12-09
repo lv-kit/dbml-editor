@@ -423,6 +423,10 @@ check $H 2 $'git push -m $(true)x=$(true)y -f origin main'
 check $H 2 $'x=$(true)#c git push -f origin main'
 check $H 2 $'echo $(true)#c; git push -f origin main'
 
+# 第7周: サブシェル直後の # はコメント
+check $H 2 $'(echo a)#\'\ngit push -f origin main'
+check $H 2 $'# it\'s\ngit push -f origin main'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'

@@ -66,7 +66,7 @@ _gc_is_hookspath() {
 # 文字列をトークン化し、コマンド区切りごとの GIT_CALL_SEP 区切り文字列を _GC_SEGMENTS に入れる
 _gc_tokenize() {
   local s="$1" n=${#1} i=0 c next tok="" intok=0 redirect=0 hd_wait=0 hs_wait=0 heredocs="" hd_index="" rest body op j
-  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 opaque_soft=0 paren_kinds="" paren_kind soft_ok=0 tok_head bt_open=0 bt_assign=0 seg_word glue_pending=0 asg_now=0 paren_asg="" pa prefix_ok=1
+  local seg_stdin="" hd_text="" hd_pos pipe_pending=0 prev seg_has_hd=0 pipe_opaque=0 opaque_soft=0 paren_kinds="" paren_kind soft_ok=0 tok_head bt_open=0 bt_assign=0 seg_word glue_pending=0 asg_now=0 paren_asg="" pa prefix_ok=1 sub_close=-2 prefix_stack="" bt_prefix=1
   local -a seg=()
   _GC_SEGMENTS=()
   _GC_STDIN=()
@@ -164,7 +164,7 @@ _gc_tokenize() {
         i=$((i + 1))
         ;;
       '#')
-        if [ "$intok" -eq 0 ] && [ "$i" -gt 0 ] && [[ "${s:i-1:1}" != [\)\`] ]]; then
+        if [ "$intok" -eq 0 ] && [ "$sub_close" -ne $((i - 1)) ]; then
           rest=${s:i}
           body=${rest%%$'\n'*}
           i=$((i + ${#body}))
@@ -265,6 +265,7 @@ _gc_tokenize() {
           prev=""
           if [ "$i" -gt 0 ]; then prev=${s:i-1:1}; fi
           paren_asg="${paren_asg}${asg_now}"
+          case "$prev" in '$' | '<' | '>') prefix_stack="${prefix_stack}${prefix_ok}"; prefix_ok=1 ;; esac
           case "$prev" in
             '$') if [ "$soft_ok" -eq 1 ]; then paren_kinds="${paren_kinds}s"; else paren_kinds="${paren_kinds}t"; fi ;;
             '<' | '>') paren_kinds="${paren_kinds}t" ;;
@@ -278,6 +279,11 @@ _gc_tokenize() {
           pa=0
           if [ -n "$paren_kinds" ]; then paren_kind=${paren_kinds: -1}; paren_kinds=${paren_kinds%?}; fi
           if [ -n "$paren_asg" ]; then pa=${paren_asg: -1}; paren_asg=${paren_asg%?}; fi
+          # $( ... ) / <( ... ) を閉じた直後の # は、語の途中なのでコメントではない
+          if [ "$paren_kind" = s ] || [ "$paren_kind" = t ]; then
+            sub_close=$i
+            if [ -n "$prefix_stack" ]; then prefix_ok=${prefix_stack: -1}; prefix_stack=${prefix_stack%?}; fi
+          fi
           pipe_opaque=1
           if [ "$paren_kind" = "s" ]; then
             opaque_soft=1
@@ -296,6 +302,8 @@ _gc_tokenize() {
           if [ "$bt_open" -eq 1 ]; then
             pipe_opaque=1
             bt_open=0
+            sub_close=$i
+            prefix_ok=$bt_prefix
             if [ "$bt_assign" -ge 1 ]; then
               case "$next" in
                 '' | ' ' | $'\t' | $'\n' | ';' | '|' | '&' | ')' | '<' | '>') ;;
@@ -304,6 +312,8 @@ _gc_tokenize() {
             fi
           else
             bt_assign=$asg_now
+            bt_prefix=$prefix_ok
+            prefix_ok=1
             bt_open=1
             pipe_opaque=0
           fi

@@ -70,7 +70,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 - 対象リポジトリを変数・コマンド置換で指定する `git -C "$D" commit`、`cd $(git rev-parse --show-toplevel)/web && git commit`、空文字列の引数の `cd "" && git commit` など（hook 対象のサブコマンドのみ）
 - 前段を再現できないパイプの先の `xargs git commit`（`git ls-files | xargs git commit` など。`xargs git add` などは止めない）
 - `HOME` / `XDG_CONFIG_HOME` を書き換える組み込みコマンドの検査は、引数に名前があるかだけを見る（`printf 'HOME=%s' "$HOME"; git commit`、`printf '%s\n' HOME; git commit`、`for x in HOME; do ...; done; git commit` なども拒否する）
-- 引数の位置の代入風の語の中の置換の直後に語が続く形（`git commit -m $(true)x=$(true)y`）
+- 引数の位置の代入風の語の中の置換の直後に語が続く形（`git commit -m $(true)x=$(true)y`。`make VAR=$(pwd)/x`、`echo x=$(true)y` のように、`git` を含まないコマンドも止まる）
 - 合計 40000 文字を超える展開（約 40K を超える `$(cat <<'EOF' ... EOF)` のコミットメッセージなど）
 
 `secret-scan.awk` の許可条件（誤検知を減らすための設計判断で、見逃しを許容している）:
