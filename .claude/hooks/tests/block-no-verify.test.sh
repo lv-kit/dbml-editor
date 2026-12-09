@@ -67,6 +67,20 @@ check $H 0 'git config --remove-section user'
 check $H 0 'git config get core.hooksPath'
 check $H 0 'git config --get core.hooksPath'
 
+# 3周目の指摘: サブコマンド形式のセクション削除、名前の後ろに書いた読み取りオプション
+check $H 2 'git config remove-section core'
+check $H 2 'git config --global rename-section core old'
+check $H 0 'git config remove-section user'
+check $H 2 'git config core.hooksPath --get'
+check $H 2 'git config core.hooksPath -l'
+check $H 2 'git config core.hooksPath x --get'
+check $H 2 'git config --global core.hooksPath --list'
+check $H 0 'git config --get core.hooksPath x'
+check $H 0 'git config --list core.hooksPath'
+check $H 0 'git -C /tmp/configs config --get core.hooksPath'
+check $H 2 'git -C /tmp/configs config core.hooksPath /dev/null'
+check $H 0 'git -C /tmp/configs config core.hooksPath'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"

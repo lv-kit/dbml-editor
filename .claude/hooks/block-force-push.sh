@@ -53,7 +53,7 @@ while IFS= read -r seg; do
 
   # push オプションの値(-o ci.skip / --push-option x)は、refspec ではないので除く
   # (-fo X / -uo X のように、他の短いオプションと結合した -o も含む)
-  seg=$(printf '%s' "$seg" | sed -E 's/[[:space:]](-[A-Za-z]*o|--push-option)[[:space:]]+[^[:space:]]+/ /g')
+  seg=$(printf '%s' "$seg" | sed -E 's/[[:space:]](-[A-Za-z]*o|--push-option|--receive-pack|--exec|--repo)[[:space:]]+[^[:space:]]+/ /g')
 
   # matching refspec(`:`)とワイルドカード refspec(`refs/heads/*`)の force は、ローカルの保護ブランチで
   # リモートを上書きし得るので、--all と同じく止める

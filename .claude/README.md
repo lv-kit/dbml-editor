@@ -47,7 +47,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 - block-force-push: `main` / `master` / `develop` への force（`-f` / `--force` / `--force-with-lease` / 結合フラグ）、`+refspec`、`--mirror`、`--all` / `--branches` の force、削除（`--delete` / `:main`）を拒否する。ブランチ名を省略した force push と、`HEAD` / `@` を指定した force push は、現在のブランチが保護ブランチなら拒否する（`-o` / `--push-option` の値は refspec として数えない）。`feature/main` のようなブランチ名は保護対象にしない。`git push -n` は検査しない
 - detect-secrets: 行ではなく値単位で判定する。引用符付き・バッククォート・クォート無しの `.env` 形式を検出し、環境変数参照（`process.env`、CI の `secrets.*` / `vars.*` など）、`<...>` や `your-*` などのプレースホルダ、UI ラベル（空白・非 ASCII・先頭大文字の 1 語）の値は許可する。出力に値は表示しない。`.env` 形式の値は、空白の直前の `#` だけをコメントとして扱う。CI の `secrets.*` などの参照は、識別子らしい名前だけを許可する（16 文字以上の 16 進文字列は実値として検出する）。対象外は `.env.example`、Markdown（`.md` / `.mdx`）、プロジェクト直下の `.claude/hooks/tests/**`（fixture にダミー値を含むため。`..` を含むパスと、任意位置の同名ディレクトリは除外しない）。
 
-いずれも、変数展開・エイリアス・別のインタプリタ経由の迂回までは追わない（ガードレール用途）。block-no-verify・block-force-push・detect-secrets は、jq 未導入・入力 JSON 不正・予期しない異常終了のとき exit 2 で拒否する（fail-closed。`lib/fail-closed.sh`）。
+いずれも、変数展開・エイリアス・別のインタプリタ経由の迂回までは追わない（ガードレール用途）。block-no-verify・block-force-push・detect-secrets は `lib/fail-closed.sh`、block-db-prod-connection は `hook-lib.sh` で、jq 未導入・入力 JSON 不正・予期しない異常終了のとき exit 2 で拒否する（fail-closed）。
 
 既知の限界（PreToolUse hook では止められない形。実行時の層 1・2 で補う）:
 
@@ -55,6 +55,7 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 - 変数・コマンド置換・`xargs` 経由の引数（`x=--no-verify; git commit -m x $x`）
 - 別名（`git -c alias.c=commit c -n`）、`HOME=` / `GIT_CONFIG_GLOBAL=` の差し替え、`--git-dir` / `GIT_DIR=` による別リポジトリの指定
 - 別の Bash 呼び出しで設定した環境変数や `git config`
+- 値を取る `git config` のオプションの値が、最初の位置引数に見える形（`git config --comment get core.hooksPath x`）
 - 値が空の `core.hooksPath` の設定（引用符の中身を見ないので、値の語が 0 個になる）
 - block-force-push が現在のブランチを調べるときは、入力 JSON の `cwd` だけを使う（`git -C <dir> push -f` や `cd <dir> && git push -f` は反映しない）
 - `git --no-verify` は git 自体が hook を飛ばすので、`.githooks` では防げない。PreToolUse の正規表現だけが頼り

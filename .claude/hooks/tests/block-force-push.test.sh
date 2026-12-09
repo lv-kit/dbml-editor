@@ -68,6 +68,15 @@ HOOK_CWD="$REPO/on-feature" check $H 2 'git push origin +refs/heads/*:refs/heads
 HOOK_CWD="$REPO/on-feature" check $H 0 'git push origin feature/x'
 HOOK_CWD="$REPO/on-feature" check $H 0 'git push origin refs/heads/*'
 
+# 3周目の指摘: 値を取る push のオプション(--receive-pack / --exec / --repo)の値は refspec ではない
+HOOK_CWD="$REPO/on-main" check $H 2 'git push -f --receive-pack git-receive-pack origin'
+HOOK_CWD="$REPO/on-main" check $H 2 'git push -f --exec x origin'
+HOOK_CWD="$REPO/on-main" check $H 2 'git push -f --repo origin origin'
+HOOK_CWD="$REPO/on-feature" check $H 0 'git push -f --receive-pack git-receive-pack origin'
+HOOK_CWD="$REPO/on-feature" check $H 2 'git push -f origin HEAD:refs/heads/*'
+HOOK_CWD="$REPO/on-feature" check $H 2 'git push -fu origin :'
+HOOK_CWD="$REPO/on-feature" check $H 0 'git push origin :feature'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"
