@@ -340,6 +340,27 @@ check $H 2 '/usr/bin/sudo git push -f origin main'
 check $H 2 'SUDO -u root git push -f origin main'
 check $H 0 '/usr/bin/env git status'
 
+# F3: 置換の後ろに引数が続く形(x=$(date) echo hi のような代入の前置ではない)は、前段を再現できない
+check $H 2 $'printf \'git push -f origin main\\n\' $(true) echo | bash'
+check $H 2 $'printf x <(true) echo | sh'
+check $H 2 $'cat evil.sh $(true) echo | bash'
+check $H 2 $'printf x $(true) cat | bash'
+check $H 2 $'printf x `echo` | bash'
+check $H 2 $'cat evil.sh `cat` | bash'
+check $H 0 $'A=1 B=$(date) echo hi | bash'
+check $H 0 $'x=$(date) echo hi | bash'
+
+# F4: 前段が cat のとき、さらに前段をさかのぼる(xargs でも)
+check $H 2 $'echo -f origin main | cat | xargs git push'
+check $H 2 $'echo -f origin main | cat | cat | xargs git push'
+check $H 2 $'cat <<< "-f origin main" | cat | xargs git push'
+check $H 0 $'ls | cat | xargs rm'
+
+# F8: xargs にコマンドが無くても異常終了しない
+check $H 0 $'echo "$f" | xargs'
+check $H 0 $'echo "$f" | xargs -n1'
+check $H 0 $'xargs <<< "$X"'
+
 # 誤ブロックしない
 check $H 0 'git push --force origin feature/main'
 check $H 0 'git push --force origin claude/main-fix'

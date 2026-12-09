@@ -210,7 +210,8 @@ check $H 2 'GIT_CONFIG_GLOBAL=/tmp/evil-gitconfig git commit -m x'
 check $H 2 'GIT_CONFIG_SYSTEM=/tmp/evil-gitconfig git commit -m x'
 check $H 0 'GIT_CONFIG_GLOBAL=/dev/null git commit -m x'
 check $H 0 'GIT_CONFIG_SYSTEM=/dev/null git commit -m x'
-# H8: hook ディレクトリは、サブコマンドに対応する hook(commit は pre-commit など、push は pre-push)が実行可能であること
+# H8: hook ディレクトリは、既知の検証 hook(pre-commit / commit-msg / pre-push など)がどれか実行可能であること
+# (一部の hook だけを置いた構成を、置いていないサブコマンドで誤ブロックしない)
 HP_OTHER=$(mktemp -d)
 HP_PUSH=$(mktemp -d)
 HP_SAMPLE=$(mktemp -d)
@@ -230,7 +231,7 @@ check $H 2 'git commit -m x'
 git config core.hooksPath "$HP_SAMPLE"
 check $H 2 'git commit -m x'
 git config core.hooksPath "$HP_PUSH"
-check $H 2 'git commit -m x'
+check $H 0 'git commit -m x'
 check $H 0 'git push origin x'
 git config core.hooksPath "$HP_LINK/dir-link"
 check $H 0 'git commit -m x'
@@ -251,14 +252,60 @@ check $H 0 "pushd $REPO_HP && git status"
 cd "$REPO_HP" || exit 1
 git config --unset core.hooksPath
 
+# F7: 対象リポジトリを特定できない cd(コマンド置換・グロブ・引数なし・eval 内・pushd +N)
+git config core.hooksPath /dev/null
+cd "$HP_ELSEWHERE" || exit 1
+check $H 2 "cd \`echo $REPO_HP\` && git commit -m x"
+check $H 2 "cd ${REPO_HP}* && git commit -m x"
+check $H 2 'cd && git commit -m x'
+check $H 2 "eval cd $REPO_HP && git commit -m x"
+check $H 2 'pushd +1 && git commit -m x'
+check $H 0 "cd \`echo $REPO_HP\` && git status"
+cd "$REPO_HP" || exit 1
+git config --unset core.hooksPath
+
 # H10: HOME / XDG_CONFIG_HOME の差し替えで、別の設定ファイルを読ませる形
 check $H 2 "HOME=$HP_HOME git commit -m x"
 check $H 2 "XDG_CONFIG_HOME=$HP_HOME git commit -m x"
 check $H 2 "env HOME=$HP_HOME git commit -m x"
 check $H 0 "HOME=$HP_HOME git status"
+# F2: HOME= / XDG_CONFIG_HOME= の前置は、子シェル・eval の中の git にも効く
+check $H 2 "HOME=$HP_HOME bash -c 'git commit -m x'"
+check $H 2 "XDG_CONFIG_HOME=$HP_HOME sh -c 'git push'"
+check $H 2 "HOME=$HP_HOME bash <<< 'git commit -m x'"
+check $H 2 "echo git commit -m x | HOME=$HP_HOME bash"
+check $H 2 "HOME=$HP_HOME eval git commit -m x"
+check $H 2 "HOME=$HP_HOME timeout 5 bash -c 'git commit'"
+check $H 0 "HOME=$HP_HOME bash -c 'echo hi'"
 
 cd "$HOOKS_DIR/tests" || exit 1
 rm -rf "$REPO_HP" "$HP_ELSEWHERE" "$HP_EMPTY" "$HP_EXEC" "$HP_HOME" "$HP_OTHER" "$HP_PUSH" "$HP_SAMPLE" "$HP_LINK"
+
+# F1: HOME= / XDG_CONFIG_HOME= の前置は、その呼び出しだけに効く(後続の git へ漏らさない)
+check $H 0 'HOME=/tmp npm install; git commit -m x'
+check $H 0 'XDG_CONFIG_HOME=/x npm test && git push origin feature'
+check $H 0 'HOME=/tmp/h git status && git commit -m x'
+check $H 0 'cd web && HOME=/tmp/x pnpm i; cd .. && git commit -m x'
+
+# F4 / F5 / F6(block-no-verify 側): xargs の前段のさかのぼり、ラッパー越し、引用符・バックスラッシュ
+check $H 2 $'echo --no-verify | cat | xargs git commit -m x'
+check $H 2 $'echo --no-verify | cat | cat | xargs -I{} git commit {} -m x'
+check $H 2 $'cat <<< --no-verify | cat | xargs git commit -m x'
+check $H 2 $'X=--no-verify; echo "$X" | cat | xargs git commit -m x'
+check $H 2 $'X=--no-verify; echo "$X" | xargs nohup git commit -m x'
+check $H 2 $'X=--no-verify; xargs setsid git commit -m x <<<"$X"'
+check $H 2 $'X=--no-verify; echo "$X" | xargs stdbuf -o0 git commit -m x'
+check $H 2 $'X=--no-verify; echo "$X" | xargs time git commit -m x'
+check $H 2 $'X=--no-verify; echo "$X" | xargs ionice git commit -m x'
+check $H 2 $'echo "\'--no-ver\'ify" | xargs -I{} git commit {} -m x'
+check $H 2 $'echo \'"--no-verify"\' | xargs -I{} git commit {} -m x'
+check $H 2 $'xargs -I{} git commit {} -m x <<< "\'--no-verify\'"'
+check $H 2 $'echo \'--no-\\verify\' | xargs -I{} git commit {} -m x'
+check $H 2 $'echo \'--no-\\verify\' | xargs git commit -m x'
+check $H 2 $'echo \'git commit --no-\\verify\' | bash'
+
+# F8: xargs にコマンドが無くても異常終了しない
+check $H 0 $'echo "$f" | xargs'
 
 check_fail_closed_without_jq $H
 
