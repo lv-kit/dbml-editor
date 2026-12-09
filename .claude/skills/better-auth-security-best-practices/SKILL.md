@@ -47,7 +47,7 @@ export const auth = betterAuth({
 
 ### Storage Options
 
-Options: `"memory"` (resets on restart, avoid on serverless), `"database"` (persistent), `"secondary-storage"` (Redis, default when available).
+Options: `"memory"` (resets on restart, avoid on serverless), `"database"` (persistent), `"secondary-storage"` (Redis). Default is `"memory"`; if a `secondaryStorage` is configured, rate limiting is stored there.
 
 ```ts
 rateLimit: {
@@ -62,11 +62,11 @@ Implement your own rate limit storage:
 ```ts
 rateLimit: {
   customStorage: {
-    get: async (key) => {
-      // Return { count: number, expiresAt: number } or null
-    },
-    set: async (key, data) => {
-      // Store the rate limit data
+    consume: async (key, rule) => {
+      // Atomically check and increment the counter for `key` in one operation.
+      // rule.window is in seconds, rule.max is the request limit.
+      // Separate get/set methods are not accepted (concurrent requests could pass a stale counter).
+      return { allowed: true, retryAfter: null };
     },
   },
 }
@@ -79,11 +79,11 @@ Sensitive endpoints default to 3 requests per 10 seconds (`/sign-in`, `/sign-up`
 ```ts
 rateLimit: {
   customRules: {
-    "/api/auth/sign-in/email": {
+    "/sign-in/email": {
       window: 60, // 1 minute window
       max: 5, // 5 attempts
     },
-    "/api/auth/some-safe-endpoint": false, // Disable rate limiting
+    "/some-safe-endpoint": false, // Disable rate limiting
   },
 }
 ```
@@ -225,7 +225,7 @@ import { betterAuth } from "better-auth";
 
 export const auth = betterAuth({
   account: {
-    storeStateStrategy: "cookie", // Options: "cookie" (default), "database"
+    storeStateStrategy: "database", // Options: "database", "cookie". Default: "database" when a database or secondaryStorage is configured, "cookie" only when neither is set
   },
 });
 ```
@@ -354,8 +354,8 @@ export const auth = betterAuth({
     enabled: true,
     storage: "secondary-storage",
     customRules: {
-      "/api/auth/sign-in/email": { window: 60, max: 5 },
-      "/api/auth/sign-up/email": { window: 60, max: 3 },
+      "/sign-in/email": { window: 60, max: 5 },
+      "/sign-up/email": { window: 60, max: 3 },
     },
   },
 
@@ -374,7 +374,7 @@ export const auth = betterAuth({
   // OAuth security
   account: {
     encryptOAuthTokens: true,
-    storeStateStrategy: "cookie",
+    storeStateStrategy: "database",
   },
 
 

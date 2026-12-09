@@ -41,7 +41,9 @@ Google Style Guide は既存規約が沈黙している領域にだけ適用す�
 
 各 reference は、この前提のもとで **formatter が自動で直さない判断領域だけ**を扱う。
 インデント幅・行長・クォート・セミコロン・末尾カンマといった機械的に決まる項目は
-どの reference にも書いていない。それらは formatter の設定に従う。
+原則として reference に書かず、formatter の設定に従う。例外として、`references/html-css.md`
+は CSS の末尾セミコロンを、`references/markdown.md` は Markdown の行の折り返し（日本語は
+1段落1行。Google の80桁とは異なる）を扱う。
 
 ## 適用範囲を取り違えやすい3つ
 

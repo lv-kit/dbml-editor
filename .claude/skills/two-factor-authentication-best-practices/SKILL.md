@@ -8,7 +8,7 @@ description: Configure TOTP authenticator apps, send OTP codes via email/SMS, ma
 1. Add `twoFactor()` plugin to server config with `issuer`
 2. Add `twoFactorClient()` plugin to client config
 3. Run `npx auth@latest migrate` (built-in adapter) or generate + push for Drizzle/Prisma
-4. Verify: check that `twoFactorSecret` column exists on user table
+4. Verify: check that the `twoFactorEnabled` column exists on the user table and that the `twoFactor` table (holding the secret and backup codes) was created
 
 ```ts
 import { betterAuth } from "better-auth";
@@ -272,7 +272,7 @@ twoFactor({
 
 TOTP secrets: encrypted with auth secret. Backup codes: encrypted by default. OTP: configurable (`"plain"`, `"encrypted"`, `"hashed"`). Uses constant-time comparison for verification.
 
-2FA can only be enabled for credential (email/password) accounts.
+By default, enabling 2FA requires a password, so 2FA is available to users with a credential (email/password) account. Users without a credential account (OAuth, passkey, magic link, etc.) can enable and manage 2FA only if `allowPasswordless: true` is set in the plugin config; a password is still required when a credential account exists.
 
 ## Disabling 2FA
 

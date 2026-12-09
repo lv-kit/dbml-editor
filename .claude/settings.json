@@ -54,6 +54,28 @@
             "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/warn-scope-creep.sh"
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/block-db-prod-connection.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/warn-db-destructive.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*__(execute_sql|apply_migration|execute_write_query|d1_database_query)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/warn-db-destructive.sh"
+          }
+        ]
       }
     ],
     "PostToolUse": [

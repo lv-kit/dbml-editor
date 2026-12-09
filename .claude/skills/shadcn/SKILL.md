@@ -3,7 +3,7 @@ name: shadcn
 description: >-
   shadcn/ui コンポーネントの追加・カスタマイズを支援する。`npx shadcn add`
   でのコンポーネント導入、`components/ui` 配下のコンポーネント編集、
-  Radix UI + Tailwind + CVA (class-variance-authority) を使った variant 設計、
+  Radix UI（または Base UI）+ Tailwind + CVA (class-variance-authority) を使った variant 設計、
   既存の `components.json` / パスエイリアス設定に沿った配置判断で使う。
   「shadcn」「shadcn/ui」という単語が出ていなくても、`components/ui`
   配下のコンポーネント追加・改変、`npx shadcn` コマンドの実行、
@@ -26,7 +26,8 @@ shadcn/ui はnpmパッケージではない。**コンポーネントのソー�
 - `components.json` の有無 → 無ければ初期化未実施。`npx shadcn@latest init` から
 - `components.json` の `aliases`（`components`、`utils`、`ui` 等のパス設定）
 - 既存 `components/ui/` 配下の命名・構成パターン
-- Tailwind 設定（`tailwind.config.*` のテーマ拡張、CSS変数の有無）
+- Tailwind 設定。Tailwind v3 は `tailwind.config.*` のテーマ拡張と CSS 変数の有無、Tailwind v4 は `components.json` の `tailwind.config` を空欄にし、テーマは CSS（`@theme`）側で確認する
+- プリミティブの土台（Radix UI か Base UI か）。既存 `components/ui/` の import（`radix-ui`、`@radix-ui/react-*`、`@base-ui/*` 等）で判断し、既存と異なる土台を混在させない
 
 既存プロジェクトに規約があれば、それを優先する。このスキルの型を押し付けて再編しない。
 
@@ -45,7 +46,7 @@ npx shadcn@latest add <component-name>
 - コピーされたコードは**直接編集が前提**。npmパッケージのように「上書き禁止」ではない
 - 再度 `npx shadcn add` で同名コンポーネントを追加し直すと、直接編集した内容は上書きされる。カスタマイズ済みコンポーネントへの再追加は事前に差分を確認する
 - variant 管理は `class-variance-authority`（CVA）の `cva()` に寄せる。独自の `if/switch` で className を組み立てない
-- Radix UI プリミティブ（`@radix-ui/react-*`）が土台のコンポーネントは、アクセシビリティ挙動（フォーカストラップ、`aria-*`、キーボード操作）を保持したままスタイルだけ変更する。Radix の `asChild` や compound component 構造を崩さない
+- Radix UI プリミティブ（統合パッケージ `radix-ui`、または旧来の `@radix-ui/react-*`。旧来からの移行は `npx shadcn migrate radix`）が土台のコンポーネントは、アクセシビリティ挙動（フォーカストラップ、`aria-*`、キーボード操作）を保持したままスタイルだけ変更する。Radix の `asChild` や compound component 構造を崩さない
 - 色・spacing 等のトークンは、プロジェクトの Tailwind テーマ拡張または CSS 変数（`components.json` の `tailwind.cssVariables`）に従う。ハードコードした色を直接コンポーネントへ書き込まない
 
 ## 配置判断
