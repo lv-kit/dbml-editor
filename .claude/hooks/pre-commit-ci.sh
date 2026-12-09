@@ -109,6 +109,8 @@ collect_files() { # <作業ディレクトリ> <all 0|1> <pathspec...> : 結果�
 # (PreToolUse はコマンド全体の実行前に 1 回だけ動くため、add 済みのインデックスはまだ存在しない)
 collect_added() { # git_call_fields 済みの GIT_FIELDS を使う
   local dir=${GIT_FIELDS[0]} nfields=${#GIT_FIELDS[@]} idx=2 arg flags i ch entry
+  # 対象リポジトリを特定できない("?")ときは、現在のディレクトリのリポジトリを検査する
+  if [ "$dir" = "?" ]; then dir=.; fi
   local all=0 tracked_only=0 dry_run=0 force=0 after_dashes=0 top pathspec_file="" pathspec_file_given=0 pathspec_nul=0
   local -a paths=()
   while [ "$idx" -lt "$nfields" ]; do
@@ -190,6 +192,7 @@ for call in ${GIT_CALLS[@]+"${GIT_CALLS[@]}"}; do
   [ "${GIT_FIELDS[1]-}" = commit ] || continue
 
   dir=${GIT_FIELDS[0]}
+  if [ "$dir" = "?" ]; then dir=.; fi
   nfields=${#GIT_FIELDS[@]}
   all=0
   after_dashes=0

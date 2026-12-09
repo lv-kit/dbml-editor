@@ -45,6 +45,8 @@ is_abbrev_of() {
 
 check_push() { # git_call_fields 済みの GIT_FIELDS を使う
   local dir=${GIT_FIELDS[0]} nfields=${#GIT_FIELDS[@]} idx=2 arg flags i ch
+  # 対象リポジトリを特定できない("?")ときは、現在のディレクトリのリポジトリで現在ブランチを調べる
+  if [ "$dir" = "?" ]; then dir=.; fi
   local force=0 delete=0 all=0 mirror=0 repo_option=0 after_dashes=0
   local -a positional=() refspecs=()
 

@@ -176,6 +176,13 @@ echo x >>"$REPO/web/a.ts"
 FAKE_PNPM_RC=1 check $H 2 'git commit --pathspec-from-file=<(echo web/a.ts) -m x'
 FAKE_PNPM_RC=1 check $H 2 'git commit --pathspec-from-file= -m x'
 
+# 12d. FIFO など読み込みがブロックするファイルを --pathspec-from-file に渡しても、ハングせず追跡済みの変更すべてを検査する
+reset_repo
+echo x >>"$REPO/web/a.ts"
+mkfifo "$WORK/fifo"
+FAKE_PNPM_RC=1 check_within $H 2 "git commit --pathspec-from-file=$WORK/fifo -m x" 3
+FAKE_PNPM_RC=1 check_within $H 2 "git add --pathspec-from-file=$WORK/fifo && git commit -m x" 3
+
 # 13. git add だけ(commit なし)では検査も取得失敗のブロックもしない
 reset_repo
 FAKE_PNPM_RC=1 check $H 0 'git add /etc/passwd'
