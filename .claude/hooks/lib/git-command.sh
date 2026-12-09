@@ -149,7 +149,8 @@ _gc_tokenize() {
         ;;
       "\\")
         if [ "$next" = $'\n' ]; then
-          :
+          # 行継続は bash が先に取り除くので、置換の閉じの直後の位置を 2 文字進める
+          if [ "$sub_close" -eq $((i - 1)) ]; then sub_close=$((i + 1)); fi
         elif [ "$next" = '$' ]; then
           tok+=$'\x1d'
           intok=1
@@ -169,6 +170,8 @@ _gc_tokenize() {
           body=${rest%%$'\n'*}
           i=$((i + ${#body}))
         else
+          # 置換の閉じの直後の # を語の文字として読む。case パターンの ) を閉じと取り違えている可能性があるので、case を含むなら止める
+          if [ "$sub_close" -eq $((i - 1)) ] && [[ "$s" =~ (^|[^A-Za-z0-9_])case[^A-Za-z0-9_] ]]; then GIT_PARSE_ABORT=1; fi
           tok+="$c"
           i=$((i + 1))
         fi
@@ -277,7 +280,8 @@ _gc_tokenize() {
           # $( ... ) と <( ... ) は置換なので、代入の前置(x=$(date) cmd | ...)などを誤って止めない
           paren_kind=""
           pa=0
-          if [ -n "$paren_kinds" ]; then paren_kind=${paren_kinds: -1}; paren_kinds=${paren_kinds%?}; fi
+          if [ -n "$paren_kinds" ]; then paren_kind=${paren_kinds: -1}; paren_kinds=${paren_kinds%?}
+          elif [[ "$s" == *'$('* ]] && [[ "$s" =~ (^|[^A-Za-z0-9_])case[^A-Za-z0-9_] ]]; then GIT_PARSE_ABORT=1; fi
           if [ -n "$paren_asg" ]; then pa=${paren_asg: -1}; paren_asg=${paren_asg%?}; fi
           # $( ... ) / <( ... ) を閉じた直後の # は、語の途中なのでコメントではない
           if [ "$paren_kind" = s ] || [ "$paren_kind" = t ]; then

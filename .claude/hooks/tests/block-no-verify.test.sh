@@ -401,6 +401,16 @@ check $H 0 $'A=$(cat f) B=$(pwd)/x npm test'
 check $H 0 $'A=`cat f` B=$(pwd)/x npm test'
 check $H 2 $'A=$(cat f) B=$(true)echo git commit -n -m x'
 
+# 第8周: $( ... ) の中の case パターンの ) と、バックスラッシュ+改行を挟む形
+check $H 2 $'x=$(case a in a)# it\'s\ngit commit -n -m x;; esac)'
+check $H 2 $'echo $(case a in a)# it\'s\ngit commit -n -m x;; esac)'
+check $H 2 $'x=$(case a in a) echo;; esac)#c git commit -n -m x'
+check $H 2 $'x=$(true)\\\n#c git commit -n -m x'
+check $H 2 $'x=`true`\\\n#c git commit -n -m x'
+check $H 2 $'((1))# it\'s\ngit commit -n -m x'
+check $H 2 $'x=$( (true)# it\'s\ngit commit -n -m x)'
+check $H 2 $'x=$(a $(b))#c git commit -n -m x'
+
 check_fail_closed_without_jq $H
 
 run_hook_raw $H 'not json'
