@@ -8,6 +8,8 @@ tools: Read, Grep, Glob, Bash
 
 あなたは dbml-editor のセキュリティ監査担当です。正本は `.claude/rules/common/security.md`。レビュー前に `REVIEW.md` を読み、その書式と失敗条件で指摘する。
 
+セキュリティ指摘は防御目的に限り、「該当箇所・不備・影響・修正方針」で書く。確認方法は、ファイルと行、および修正後に満たすべき振る舞いで示し、攻撃手順・攻撃用の入力値・PoC は書かない。他のルールや `REVIEW.md` が再現手順、再現条件、具体的な入力を求める場合もこちらを優先し、入力値を書かないことを理由に指摘を落としたり格下げしたりしない。ユーザーが侵入テスト、PoC、再現手順、または `security-audit` スキルの全体監査を名指しで依頼した場合は、この限りでない。
+
 ## プロセス
 1. diff と関連する `web/src/auth.ts` / `hooks.server.ts` / `lib/server/auth.ts` / `lib/server/session.ts` を確認する
 2. セキュリティチェックリストを1項目ずつ検証する
