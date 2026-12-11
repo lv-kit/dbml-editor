@@ -7,7 +7,7 @@ paths:
 
 # patterns（採用アーキテクチャの正本）
 
-> **正本**: 層構造と各層の責務・禁止事項。プロジェクト境界の原則は `AGENTS.md`。
+> **正本**: 層構造と各層の責務・禁止事項。プロジェクト境界の原則は `AGENTS.md` と `.agents/rules/coding.md`。
 
 ## アプリ境界
 
@@ -16,7 +16,7 @@ paths:
 | `web/` | SvelteKit Web | Cloudflare Workers（wrangler）+ D1 + Drizzle + Better Auth |
 | `dbml-studio/` | SvelteKit + Tauri | デスクトップ（Tauri src-tauri） |
 
-- 共有モジュールの境界規則は `AGENTS.md`「プロジェクト境界」に従う
+- 共有モジュールの境界規則は `.agents/rules/coding.md`「プロジェクト境界」に従う
 
 ## web/ の層構造
 

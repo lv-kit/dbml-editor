@@ -21,7 +21,7 @@
 
 ## 区分ごとの reviewer とサイクル上限
 
-reviewer は同じメッセージで並列起動する。`ocr-delegate-reviewer` の実行モード（API モード優先、使えなければプロバイダーモード）とモデル（Claude Code 実装中は Claude Opus 5.5 / medium、Codex 実装中は gpt-6.2-sol / medium）は `AGENTS.md` のコードレビュー節に従う。OCR が除外したファイルは `ocr-excluded-reviewer`（Claude Code 実装中は Claude Sonnet 5.5 / medium、Codex 実装中は gpt-6.1-terra / medium）がレビューする。
+reviewer は同じメッセージで並列起動する。`ocr-delegate-reviewer` の実行モード（API モード優先、使えなければプロバイダーモード）とモデル（Claude Code 実装中は Claude Opus 5.5 / medium、Codex 実装中は gpt-6.2-sol / medium）は `.agents/rules/ocr-review.md`に従う。OCR が除外したファイルは `ocr-excluded-reviewer`（Claude Code 実装中は Claude Sonnet 5.5 / medium、Codex 実装中は gpt-6.1-terra / medium）がレビューする。
 
 - **R0**: `ocr-delegate-reviewer`（OCR が除外した文書は `ocr-excluded-reviewer` がレビュー）。上限1周。
 - **R1**: `ocr-delegate-reviewer`（除外ファイルがあれば `ocr-excluded-reviewer` も）。上限2周。

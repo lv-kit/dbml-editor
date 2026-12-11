@@ -37,7 +37,7 @@ context-package.sh で現状収集
 
 - 設計・計画・セルフレビュー: `gpt-5.6-sol`, `model_reasoning_effort = "high"`
 - 調査・実装・Git 公開: `gpt-5.6-terra`, `model_reasoning_effort = "medium"`
-- コードレビュー（`ocr-delegate-reviewer`）: `gpt-6.2-sol`, `model_reasoning_effort = "medium"`（`AGENTS.md` のコードレビュー節と揃える）
+- コードレビュー（`ocr-delegate-reviewer`）: `gpt-6.2-sol`, `model_reasoning_effort = "medium"`（`.agents/rules/ocr-review.md`と揃える）
 - OCR が除外したファイルのレビュー（`ocr-excluded-reviewer`）: `gpt-6.1-terra`, `model_reasoning_effort = "medium"`
 - 管理セッションの指示は `config.toml` の `developer_instructions` に置く。このファイルは実装セッションも読むため、指示はサンドボックスが read-only のときだけ管理セッションとして振る舞う条件付きにしている。
 - 管理セッション自身は read-only。実装は実装セッションの `implementer`、commit/push/PR は実装セッションの `git-publisher` が担当する
@@ -48,7 +48,7 @@ context-package.sh で現状収集
   - `implementer`・`git-publisher` は管理セッションから起動しない。workspace-write で起動した Codex 実装セッションから起動し、その権限を引き継がせる。実装セッションはリポジトリ（または作業ブランチの worktree）で `codex --sandbox workspace-write --ask-for-approval on-request` として起動する。管理セッションとはセッションを分け、タスクは `tasks/backlog/` 経由で渡す。
   - 両エージェントは作業開始時にサンドボックスを確認し、read-only なら変更せず、追加権限も求めずに停止して報告する。
   - workspace-write でも `.git`・`.codex`・`.agents` 配下への書き込みは保護される。`git-publisher` は `git add`・`git commit`・`git push`・`gh pr create` を、コマンドごとの追加権限（`sandbox_permissions: "require_escalated"`）の承認を得て実行する。`implementer` も、`.codex`・`.agents` 配下の変更（`.codex/tasks/**` のタスク移動を含む）と、レビュー前のローカルコミット（`.git` への書き込み）はコマンドごとの承認を得て行う。承認されなければ実行せずに停止して報告する。この追加権限の承認は、push と PR 作成の前の人間の承認を兼ねない。
-  - `ocr-delegate-reviewer` が API モードで使うネットワークも、コマンドごとの追加権限の承認で得る（`AGENTS.md` のコードレビュー節）。
+  - `ocr-delegate-reviewer` が API モードで使うネットワークも、コマンドごとの追加権限の承認で得る（`.agents/rules/ocr-review.md`）。
 
 ## 検証原則
 

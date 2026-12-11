@@ -33,7 +33,7 @@ pnpm run dev
 
 デプロイ用 D1 は別途 Cloudflare で作成し、返された ID を `web/wrangler.production.jsonc` に設定する。このファイルは Git 管理外である。デプロイ時は **必ず** `WRANGLER_CONFIG=wrangler.production.jsonc pnpm run build` でビルドし（未設定だと `wrangler.jsonc` のローカル用 D1 ID でビルドされる）（アダプターが `main` と `assets` を含むデプロイ設定を `.svelte-kit/cloudflare/worker/wrangler.json` に生成し、`.wrangler/deploy/config.json` から参照させる）、続けて `wrangler deploy` を使う。設定例では Worker preview URL を無効にし、本番 D1 をプレビュー実行から共有しない。プレビューを使う場合は専用 D1 を割り当てる。`web/wrangler.jsonc` のゼロ ID はローカル専用で、デプロイには使わない。
 
-`web/` を変更したときはコンテナ内検証を行う（`AGENTS.md`）:
+`web/` を変更したときはコンテナ内検証を行う（`.agents/rules/testing-verification.md`）:
 
 ```bash
 docker compose up --build

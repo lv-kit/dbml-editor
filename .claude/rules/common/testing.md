@@ -10,7 +10,7 @@ paths:
 # testing（テスト方針の正本）
 
 > **正本**: テストスタック早見表・TDD サイクル・カバレッジ方針。
-> テストを「いつ書くか」の原則は `AGENTS.md`（挙動変更は先に失敗するテスト）。
+> テストを「いつ書くか」の原則は `.agents/rules/testing-verification.md`（挙動変更は先に失敗するテスト）。
 
 ## 領域別テストスタック早見表
 
@@ -31,5 +31,5 @@ paths:
 
 ## 検証
 
-- UI 変更時のスクリーンショット・コンテナ内検証は `AGENTS.md`「テストと検証」が正本
+- UI 変更時のスクリーンショット・コンテナ内検証は `.agents/rules/testing-verification.md`が正本
 - 変更後は 対象テスト → `pnpm run check` → `pnpm run lint` → 全テスト、がすべて成功していること
