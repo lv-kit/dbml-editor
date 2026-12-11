@@ -9,7 +9,7 @@ paths:
 
 # svelte/patterns（Svelte/SvelteKit 規約の正本）
 
-> **正本**: Svelte 5 / SvelteKit 固有規約。共通規約・Svelte MCP の手順は `AGENTS.md`。
+> **正本**: Svelte 5 / SvelteKit 固有規約。共通規約・Svelte MCP の手順は `AGENTS.md` と `.agents/rules/coding.md`。
 
 ## Svelte 5
 
@@ -23,7 +23,7 @@ paths:
 
 ## UI
 
-- shadcn・Tailwind・色トークンは `AGENTS.md` の「Svelte と UI」節に従う（`components.json` 準拠）
+- shadcn・Tailwind・色トークンは `.agents/rules/coding.md` の「Svelte と UI」節に従う（`components.json` 準拠）
 - ダークモード対応を壊さない
 
 ## Tauri（dbml-studio/）

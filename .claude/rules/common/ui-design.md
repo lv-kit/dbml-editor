@@ -11,7 +11,7 @@ paths:
 
 # ui-design（UI/UX デザインスキル適用の正本）
 
-> **正本**: フロントエンド・UI/UX を実装・変更するときに参照するデザインスキルと動作ルール。shadcn・Tailwind・色トークンの規約は `AGENTS.md` の「Svelte と UI」節、Svelte 固有規約は `.claude/rules/svelte/patterns.md`。
+> **正本**: フロントエンド・UI/UX を実装・変更するときに参照するデザインスキルと動作ルール。shadcn・Tailwind・色トークンの規約は `.agents/rules/coding.md` の「Svelte と UI」節、Svelte 固有規約は `.claude/rules/svelte/patterns.md`。
 
 ## 優先順位
 
